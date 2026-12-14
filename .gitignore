@@ -1,0 +1,92 @@
+# =============================================================================
+# Python / Computer Vision / ML
+# =============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Jupyter / Notebooks
+.ipynb_checkpoints/
+
+# Model weights, checkpoints & large datasets
+*.pt
+*.pth
+*.onnx
+*.tflite
+*.pb
+*.h5
+*.safetensors
+*.ckpt
+*.bin
+checkpoints/
+models/
+weights/
+datasets/
+
+# Captured frames / recordings / logs
+captures/
+recordings/
+output/
+*.mp4
+*.avi
+*.mov
+*.log
+
+# =============================================================================
+# Arduino / ESP32 / PlatformIO
+# =============================================================================
+.pio/
+.pioenvs/
+.piolibdeps/
+*.elf
+*.map
+*.hex
+*.d
+*.o
+*.a
+build_opt.h
+
+# =============================================================================
+# Secrets & Local Configuration
+# =============================================================================
+.env
+.env.*
+!.env.example
+secrets.h
+wifi_config.h
+
+# =============================================================================
+# IDEs & OS
+# =============================================================================
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+desktop.ini

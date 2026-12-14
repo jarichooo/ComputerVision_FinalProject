@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32-CAM Monitor &amp; Diagnostic Platform</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #273449;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.05rem;
+      letter-spacing: 0.2px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--muted);
+      box-shadow: 0 0 0 3px rgba(148, 163, 184, 0.2);
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25); }
+    .dot.warn { background: var(--warn); box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.25); }
+    .dot.err { background: var(--err); box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.25); }
+
+    .connect-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .connect-bar label {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    input[type="text"], select {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+    input[type="text"]:focus, select:focus {
+      border-color: var(--accent);
+    }
+
+    button {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.88rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled) {
+      background: #29384e;
+      border-color: #3b4f6e;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.primary {
+      background: var(--accent);
+      color: #082f49;
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+    button.active {
+      background: rgba(245, 158, 11, 0.18);
+      border-color: var(--warn);
+      color: #fde68a;
+    }
+
+    main {
+      flex: 1;
+      max-width: 1360px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr);
+      gap: 20px;
+    }
+
+    @media (max-width: 960px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .card-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .card-body {
+      padding: 16px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      background: var(--surface-2);
+      color: var(--muted);
+    }
+    .badge.ok { background: rgba(34, 197, 94, 0.15); color: #86efac; }
+    .badge.warn { background: rgba(245, 158, 11, 0.15); color: #fcd34d; }
+    .badge.err { background: rgba(239, 68, 68, 0.15); color: #fca5a5; }
+
+    .stage {
+      position: relative;
+      background: #020617;
+      aspect-ratio: 4 / 3;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .stage img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    .stage-placeholder {
+      text-align: center;
+      padding: 24px;
+      color: var(--muted);
+      max-width: 420px;
+      line-height: 1.5;
+      font-size: 0.92rem;
+    }
+    .stage-placeholder code {
+      background: var(--surface-2);
+      color: var(--accent);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.84rem;
+    }
+
+    .stage-overlay {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      display: flex;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .toolbar {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .diag-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .metric {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .metric-label {
+      font-size: 0.74rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 4px;
+    }
+    .metric-value {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.9rem;
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.88rem;
+    }
+
+    .control-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 8px 0;
+      border-bottom: 1px solid rgba(39, 52, 73, 0.5);
+      font-size: 0.88rem;
+    }
+    .control-row:last-child { border-bottom: none; }
+
+    input[type="range"] {
+      accent-color: var(--accent);
+      width: 140px;
+    }
+
+    .log {
+      background: #020617;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      height: 150px;
+      overflow-y: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: var(--muted);
+    }
+    .log .ok { color: #86efac; }
+    .log .warn { color: #fcd34d; }
+    .log .err { color: #fca5a5; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span id="connDot" class="dot"></span>
+      <span>ESP32-CAM Monitor</span>
+      <span id="connBadge" class="badge">Disconnected</span>
+    </div>
+
+    <div class="connect-bar">
+      <label for="ipInput">ESP32 IP:</label>
+      <input id="ipInput" type="text" value="192.168.4.1" placeholder="e.g. 192.168.1.42" size="16" />
+      <button id="connectBtn" class="primary">Connect</button>
+      <button id="disconnectBtn" disabled>Disconnect</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Left Column: Live Video Feed -->
+    <section class="card">
+      <div class="card-header">
+        <span>Live Camera Feed</span>
+        <span id="streamBadge" class="badge">Idle</span>
+      </div>
+
+      <div id="videoStage" class="stage">
+        <div class="stage-overlay">
+          <span id="resPill" class="badge" style="display:none;">--</span>
+        </div>
+        <img id="streamImg" alt="ESP32-CAM Stream" />
+        <div id="placeholder" class="stage-placeholder">
+          Enter your ESP32-CAM's IP address above and click <strong>Connect</strong>.<br><br>
+          If you didn't set home Wi-Fi credentials in the sketch, connect your PC/phone to the
+          <code>ESP32-CAM-Monitor</code> Wi-Fi hotspot (password <code>12345678</code>) and use
+          <code>192.168.4.1</code>.
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <button id="toggleStreamBtn" disabled>Pause Stream</button>
+          <button id="snapshotBtn" disabled>Save Snapshot</button>
+          <button id="selfTestBtn" disabled>Run Frame Test</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="flashBtn" disabled>Flash: OFF</button>
+          <button id="fullscreenBtn" disabled>Fullscreen</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Right Column: Hardware Diagnostics, Controls & Log -->
+    <aside class="sidebar">
+      <!-- Hardware Self-Test -->
+      <section class="card">
+        <div class="card-header">
+          <span>Hardware Health</span>
+          <span id="overallBadge" class="badge">Waiting</span>
+        </div>
+        <div class="card-body">
+          <div class="check-list">
+            <div class="check-row">
+              <span>Microcontroller (ESP32)</span>
+              <span id="mcuBadge" class="badge">--</span>
+            </div>
+            <div class="check-row">
+              <span>PSRAM Memory</span>
+              <span id="psramBadge" class="badge">--</span>
+            </div>
+            <div class="check-row">
+              <span>Camera Sensor</span>
+              <span id="camBadge" class="badge">--</span>
+            </div>
+          </div>
+
+          <div class="diag-grid">
+            <div class="metric">
+              <div class="metric-label">Chip / CPU</div>
+              <div id="mChip" class="metric-value">--</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Sensor</div>
+              <div id="mSensor" class="metric-value">--</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Free Heap</div>
+              <div id="mHeap" class="metric-value">--</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">PSRAM Free</div>
+              <div id="mPsram" class="metric-value">--</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Network</div>
+              <div id="mNet" class="metric-value">--</div>
+            </div>
+            <div class="metric">
+              <div class="metric-label">Frames / Uptime</div>
+              <div id="mFrames" class="metric-value">--</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Camera Controls -->
+      <section class="card">
+        <div class="card-header">
+          <span>Camera Controls</span>
+        </div>
+        <div class="card-body">
+          <div class="control-row">
+            <label for="sizeSelect">Resolution</label>
+            <select id="sizeSelect" disabled>
+              <option value="qvga">QVGA (320×240)</option>
+              <option value="vga">VGA (640×480)</option>
+              <option value="svga">SVGA (800×600)</option>
+              <option value="xga">XGA (1024×768)</option>
+            </select>
+          </div>
+          <div class="control-row">
+            <label for="qualityRange">JPEG Quality (<span id="qualityVal">12</span>)</label>
+            <input id="qualityRange" type="range" min="10" max="40" value="12" disabled />
+          </div>
+          <div class="control-row">
+            <label for="hmirrorChk">Horizontal Mirror</label>
+            <input id="hmirrorChk" type="checkbox" disabled />
+          </div>
+          <div class="control-row">
+            <label for="vflipChk">Vertical Flip</label>
+            <input id="vflipChk" type="checkbox" disabled />
+          </div>
+        </div>
+      </section>
+
+      <!-- Diagnostic Event Log -->
+      <section class="card">
+        <div class="card-header">
+          <span>Diagnostic Log</span>
+          <button id="clearLogBtn" style="padding:4px 8px;font-size:0.75rem;">Clear</button>
+        </div>
+        <div class="card-body">
+          <div id="logBox" class="log"></div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script>
+    const els = {
+      ipInput: document.getElementById('ipInput'),
+      connectBtn: document.getElementById('connectBtn'),
+      disconnectBtn: document.getElementById('disconnectBtn'),
+      connDot: document.getElementById('connDot'),
+      connBadge: document.getElementById('connBadge'),
+      streamBadge: document.getElementById('streamBadge'),
+      resPill: document.getElementById('resPill'),
+      streamImg: document.getElementById('streamImg'),
+      placeholder: document.getElementById('placeholder'),
+      videoStage: document.getElementById('videoStage'),
+      toggleStreamBtn: document.getElementById('toggleStreamBtn'),
+      snapshotBtn: document.getElementById('snapshotBtn'),
+      selfTestBtn: document.getElementById('selfTestBtn'),
+      flashBtn: document.getElementById('flashBtn'),
+      fullscreenBtn: document.getElementById('fullscreenBtn'),
+      overallBadge: document.getElementById('overallBadge'),
+      mcuBadge: document.getElementById('mcuBadge'),
+      psramBadge: document.getElementById('psramBadge'),
+      camBadge: document.getElementById('camBadge'),
+      mChip: document.getElementById('mChip'),
+      mSensor: document.getElementById('mSensor'),
+      mHeap: document.getElementById('mHeap'),
+      mPsram: document.getElementById('mPsram'),
+      mNet: document.getElementById('mNet'),
+      mFrames: document.getElementById('mFrames'),
+      sizeSelect: document.getElementById('sizeSelect'),
+      qualityRange: document.getElementById('qualityRange'),
+      qualityVal: document.getElementById('qualityVal'),
+      hmirrorChk: document.getElementById('hmirrorChk'),
+      vflipChk: document.getElementById('vflipChk'),
+      logBox: document.getElementById('logBox'),
+      clearLogBtn: document.getElementById('clearLogBtn')
+    };
+
+    let baseIp = '';
+    let connected = false;
+    let streaming = false;
+    let flashOn = false;
+    let pollTimer = null;
+    let syncingControls = false;
+
+    const savedIp = localStorage.getItem('esp32cam_ip');
+    if (savedIp) els.ipInput.value = savedIp;
+
+    function log(msg, level = '') {
+      const t = new Date().toLocaleTimeString();
+      const line = document.createElement('div');
+      if (level) line.className = level;
+      line.textContent = `[${t}] ${msg}`;
+      els.logBox.appendChild(line);
+      els.logBox.scrollTop = els.logBox.scrollHeight;
+    }
+
+    function setBadge(el, text, cls = '') {
+      el.textContent = text;
+      el.className = 'badge' + (cls ? ` ${cls}` : '');
+    }
+
+    function formatBytes(b) {
+      if (!b && b !== 0) return '--';
+      if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB';
+      return Math.round(b / 1024) + ' KB';
+    }
+
+    function formatUptime(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return h > 0 ? `${h}h ${m}m ${s}s` : `${m}m ${s}s`;
+    }
+
+    function setControlsEnabled(enabled) {
+      els.disconnectBtn.disabled = !enabled;
+      els.toggleStreamBtn.disabled = !enabled;
+      els.snapshotBtn.disabled = !enabled;
+      els.selfTestBtn.disabled = !enabled;
+      els.flashBtn.disabled = !enabled;
+      els.fullscreenBtn.disabled = !enabled;
+      els.sizeSelect.disabled = !enabled;
+      els.qualityRange.disabled = !enabled;
+      els.hmirrorChk.disabled = !enabled;
+      els.vflipChk.disabled = !enabled;
+    }
+
+    function startStream() {
+      if (!baseIp) return;
+      streaming = true;
+      els.placeholder.style.display = 'none';
+      els.streamImg.style.display = 'block';
+      els.resPill.style.display = 'inline-flex';
+      els.streamImg.src = `http://${baseIp}:81/stream?t=${Date.now()}`;
+      els.toggleStreamBtn.textContent = 'Pause Stream';
+      setBadge(els.streamBadge, 'Live', 'ok');
+    }
+
+    function stopStream(message = 'Stream paused.') {
+      streaming = false;
+      els.streamImg.src = '';
+      els.streamImg.style.display = 'none';
+      els.resPill.style.display = 'none';
+      els.placeholder.style.display = 'block';
+      els.placeholder.textContent = message;
+      els.toggleStreamBtn.textContent = 'Resume Stream';
+      setBadge(els.streamBadge, 'Paused', 'warn');
+    }
+
+    async function fetchStatus(isInitial = false) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 4000);
+      try {
+        const res = await fetch(`http://${baseIp}/status`, { signal: controller.signal });
+        clearTimeout(timeout);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const d = await res.json();
+
+        els.connDot.className = d.camera_ok ? 'dot ok' : 'dot warn';
+        setBadge(els.connBadge, 'Connected', 'ok');
+
+        setBadge(els.mcuBadge, d.mcu_ok ? 'PASS' : 'FAIL', d.mcu_ok ? 'ok' : 'err');
+        setBadge(els.psramBadge, d.psram_found ? 'PASS' : 'NOT FOUND', d.psram_found ? 'ok' : 'warn');
+        setBadge(els.camBadge, d.camera_ok ? 'PASS' : 'FAIL', d.camera_ok ? 'ok' : 'err');
+
+        if (d.mcu_ok && d.camera_ok) {
+          setBadge(els.overallBadge, 'All Systems OK', 'ok');
+        } else {
+          setBadge(els.overallBadge, 'Camera Issue', 'err');
+        }
+
+        els.mChip.textContent = `${d.chip_model} (${d.cpu_cores}c @ ${d.cpu_mhz}MHz)`;
+        els.mSensor.textContent = d.camera_ok ? `${d.sensor_name} (${d.sensor_pid})` : `Init Err ${d.camera_err}`;
+        els.mHeap.textContent = formatBytes(d.free_heap);
+        els.mPsram.textContent = d.psram_found
+          ? `${formatBytes(d.psram_free)} / ${formatBytes(d.psram_total)}`
+          : 'Disabled';
+        els.mNet.textContent = d.wifi_mode === 'AP' ? `Hotspot (${d.ip})` : `Wi-Fi ${d.rssi} dBm`;
+        els.mFrames.textContent = `${d.frames_captured} / ${formatUptime(d.uptime_sec)}`;
+
+        flashOn = !!d.flash_on;
+        els.flashBtn.textContent = flashOn ? 'Flash: ON' : 'Flash: OFF';
+        els.flashBtn.classList.toggle('active', flashOn);
+
+        els.resPill.textContent = (d.framesize || '--').toUpperCase();
+
+        syncingControls = true;
+        if (d.framesize) els.sizeSelect.value = d.framesize;
+        if (d.quality) {
+          els.qualityRange.value = d.quality;
+          els.qualityVal.textContent = d.quality;
+        }
+        els.hmirrorChk.checked = !!d.hmirror;
+        els.vflipChk.checked = !!d.vflip;
+        syncingControls = false;
+
+        if (isInitial) {
+          log(`Connected to ${d.chip_model} at ${baseIp}`, 'ok');
+          if (d.camera_ok) {
+            log(`Camera ${d.sensor_name} (${d.sensor_pid}) ready. Starting live stream...`, 'ok');
+            startStream();
+          } else {
+            log(`MCU is working, but camera failed to initialize (error ${d.camera_err}). Check ribbon cable & 5V power.`, 'err');
+            stopStream('MCU connected, but camera failed to initialize. Reseat the ribbon cable and check 5V power.');
+          }
+        }
+        return true;
+      } catch (err) {
+        clearTimeout(timeout);
+        if (isInitial) {
+          log(`Could not reach http://${baseIp}/status (${err.message})`, 'err');
+        } else {
+          els.connDot.className = 'dot err';
+          setBadge(els.connBadge, 'Lost Signal', 'err');
+        }
+        return false;
+      }
+    }
+
+    async function sendControl(varName, val) {
+      if (!connected) return;
+      try {
+        const r = await fetch(`http://${baseIp}/control?var=${encodeURIComponent(varName)}&val=${encodeURIComponent(val)}`);
+        const d = await r.json();
+        if (d.ok) {
+          log(`Set ${varName} = ${val}`);
+          fetchStatus(false);
+        } else {
+          log(`Control ${varName}=${val} rejected by device`, 'warn');
+        }
+      } catch (e) {
+        log(`Control error (${varName}): ${e.message}`, 'err');
+      }
+    }
+
+    async function connect() {
+      const ip = els.ipInput.value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '');
+      if (!ip) return;
+      baseIp = ip;
+      localStorage.setItem('esp32cam_ip', baseIp);
+
+      disconnect(false);
+      els.connDot.className = 'dot warn';
+      setBadge(els.connBadge, 'Connecting...', 'warn');
+      log(`Connecting to ${baseIp}...`);
+
+      const ok = await fetchStatus(true);
+      if (ok) {
+        connected = true;
+        setControlsEnabled(true);
+        pollTimer = setInterval(() => fetchStatus(false), 2500);
+      } else {
+        els.connDot.className = 'dot err';
+        setBadge(els.connBadge, 'Unreachable', 'err');
+        setBadge(els.overallBadge, 'Offline', 'err');
+      }
+    }
+
+    function disconnect(logMsg = true) {
+      if (pollTimer) {
+        clearInterval(pollTimer);
+        pollTimer = null;
+      }
+      connected = false;
+      stopStream('Disconnected. Enter the ESP32-CAM IP and click Connect.');
+      setBadge(els.streamBadge, 'Idle');
+      setBadge(els.connBadge, 'Disconnected');
+      setBadge(els.overallBadge, 'Waiting');
+      els.connDot.className = 'dot';
+      setControlsEnabled(false);
+      if (logMsg) log('Disconnected.');
+    }
+
+    // Event bindings
+    els.connectBtn.addEventListener('click', connect);
+    els.ipInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+    els.disconnectBtn.addEventListener('click', () => disconnect(true));
+
+    els.toggleStreamBtn.addEventListener('click', () => {
+      if (streaming) stopStream();
+      else startStream();
+    });
+
+    els.flashBtn.addEventListener('click', () => {
+      sendControl('flash', flashOn ? 0 : 1);
+    });
+
+    els.sizeSelect.addEventListener('change', () => {
+      if (!syncingControls) sendControl('framesize', els.sizeSelect.value);
+    });
+
+    els.qualityRange.addEventListener('input', () => {
+      els.qualityVal.textContent = els.qualityRange.value;
+    });
+    els.qualityRange.addEventListener('change', () => {
+      if (!syncingControls) sendControl('quality', els.qualityRange.value);
+    });
+
+    els.hmirrorChk.addEventListener('change', () => {
+      if (!syncingControls) sendControl('hmirror', els.hmirrorChk.checked ? 1 : 0);
+    });
+
+    els.vflipChk.addEventListener('change', () => {
+      if (!syncingControls) sendControl('vflip', els.vflipChk.checked ? 1 : 0);
+    });
+
+    els.selfTestBtn.addEventListener('click', async () => {
+      log('Running on-demand JPEG capture self-test...');
+      try {
+        const r = await fetch(`http://${baseIp}/test`);
+        const d = await r.json();
+        if (d.ok) {
+          log(`SELF-TEST PASS: ${d.width}x${d.height}, ${d.bytes} bytes, valid JPEG, ${d.capture_ms} ms`, 'ok');
+        } else {
+          log(`SELF-TEST FAIL: ${d.error || 'Invalid JPEG frame'}`, 'err');
+        }
+      } catch (e) {
+        log(`Self-test request failed: ${e.message}`, 'err');
+      }
+    });
+
+    els.snapshotBtn.addEventListener('click', async () => {
+      log('Capturing snapshot...');
+      try {
+        const r = await fetch(`http://${baseIp}/capture?t=${Date.now()}`);
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+        a.href = url;
+        a.download = `esp32-cam-${stamp}.jpg`;
+        a.click();
+        URL.revokeObjectURL(url);
+        log(`Snapshot saved (${formatBytes(blob.size)})`, 'ok');
+      } catch (e) {
+        log(`Snapshot failed: ${e.message}`, 'err');
+      }
+    });
+
+    els.fullscreenBtn.addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        els.videoStage.requestFullscreen?.();
+      } else {
+        document.exitFullscreen?.();
+      }
+    });
+
+    els.streamImg.addEventListener('error', () => {
+      if (streaming) {
+        setBadge(els.streamBadge, 'Stream Error', 'err');
+        log('Stream connection interrupted. Try Pause/Resume or check power supply.', 'warn');
+      }
+    });
+
+    els.clearLogBtn.addEventListener('click', () => {
+      els.logBox.innerHTML = '';
+    });
+
+    log('Ready. Enter your ESP32-CAM IP address and click Connect.');
+  </script>
+</body>
+</html>
