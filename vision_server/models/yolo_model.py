@@ -8,13 +8,6 @@ import re
 from typing import Dict, List, Optional
 
 import numpy as np
-import torch
-from ultralytics import YOLO
-
-try:
-    from ultralytics.cfg import DEFAULT_CFG_DICT as _ULTRALYTICS_CFG_DICT
-except Exception:
-    _ULTRALYTICS_CFG_DICT = {}
 
 _VISION_SERVER_DIR = Path(__file__).resolve().parent.parent
 _STOCK_MODEL_RE = re.compile(r"^(yolo|rtdetr|sam|fastsam|world)[a-z0-9_.-]*\.(pt|yaml)$", re.IGNORECASE)
@@ -84,6 +77,21 @@ class YoloDetector:
         self.conf = float(np.clip(conf, 0.05, 0.95))
         self.imgsz = max(64, int(imgsz))
 
+        try:
+            import torch
+            from ultralytics import YOLO
+        except ImportError as exc:
+            raise RuntimeError(
+                "Optional YOLO overlay requires 'ultralytics' and 'torch'. "
+                "Install them with: pip install ultralytics"
+            ) from exc
+
+        try:
+            from ultralytics.cfg import DEFAULT_CFG_DICT
+            self._supports_quantize = "quantize" in DEFAULT_CFG_DICT
+        except Exception:
+            self._supports_quantize = False
+
         req = (device or "auto").lower()
         if req == "auto":
             self.device = "0" if torch.cuda.is_available() else "cpu"
@@ -117,7 +125,7 @@ class YoloDetector:
             "verbose": False,
         }
         if self.half:
-            if "quantize" in _ULTRALYTICS_CFG_DICT:
+            if getattr(self, "_supports_quantize", False):
                 predict_kwargs["quantize"] = 16
             else:
                 predict_kwargs["half"] = True

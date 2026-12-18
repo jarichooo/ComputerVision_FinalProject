@@ -77,12 +77,12 @@ static const uint8_t AP_MAX_CONN = 4;    // Laptop server + optional viewer devi
 #define DRV_IN4_GPIO          15   // Right pair (Channel B - IN4)
 
 #define SWAP_LEFT_RIGHT       false  // Set true if Left/Right channels are wired swapped
-#define INVERT_LEFT_MOTOR     false  // Set true if Left wheels spin backwards on positive PWM
+#define INVERT_LEFT_MOTOR     true   // Inverted so Left wheels spin forward on positive PWM
 #define INVERT_RIGHT_MOTOR    false  // Set true if Right wheels spin backwards on positive PWM
 
 #define MOTOR_PWM_FREQ        20000  // 20 kHz silent PWM
 #define MOTOR_PWM_RES_BITS    8      // 0..255 duty
-#define MOTOR_DEFAULT_PWM     165    // Used for shorthand F/B/L/R commands
+#define MOTOR_DEFAULT_PWM     220    // Used for shorthand F/B/L/R commands
 #define MOTOR_REV_DEADTIME_MS 45     // Brief coast when flipping direction (prevents brownout spikes)
 #define MOTOR_WATCHDOG_MS     400    // Auto-stop if no UDP/HTTP command arrives within 400 ms
 #define MOTOR_UDP_PORT        4210
@@ -530,6 +530,9 @@ static void startServers() {
   ctrlCfg.ctrl_port   = 32768;
   ctrlCfg.stack_size  = 6144;
   ctrlCfg.max_uri_handlers = 6;
+  ctrlCfg.lru_purge_enable = true;
+  ctrlCfg.recv_wait_timeout = 5;
+  ctrlCfg.send_wait_timeout = 5;
 
   if (httpd_start(&g_ctrlHttpd, &ctrlCfg) == ESP_OK) {
     httpd_uri_t uIndex   = { "/",        HTTP_GET, index_handler,   NULL };
@@ -546,6 +549,9 @@ static void startServers() {
   streamCfg.server_port = 81;
   streamCfg.ctrl_port   = 32769;
   streamCfg.stack_size  = 6144;
+  streamCfg.lru_purge_enable = true;   // Auto-evict stale/abandoned stream sockets
+  streamCfg.recv_wait_timeout = 5;
+  streamCfg.send_wait_timeout = 5;
 
   if (httpd_start(&g_streamHttpd, &streamCfg) == ESP_OK) {
     httpd_uri_t uStream = { "/stream", HTTP_GET, stream_handler, NULL };

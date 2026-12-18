@@ -31,17 +31,17 @@ class VisionConfig:
     reverse_threshold: float = 0.15        # Bumper clearance < 15% (or boxed-in) -> reverse & turn
     center_caution_threshold: float = 0.60 # Center clearance < 60% -> add decisive avoidance push
     kp_steer: float = 1.4
-    max_throttle: float = 0.75
-    min_throttle: float = 0.25
+    max_throttle: float = 0.90
+    min_throttle: float = 0.50
     ema_alpha: float = 0.45                # Temporal smoothing factor on probability map
 
     # Optional YOLO caution slowdown when a person/pet is detected close ahead
     person_slowdown_factor: float = 0.65
 
     # --- Motor PWM Limits (DRV8833 range: -255..255) ---
-    base_speed: int = 185    # Maximum forward/differential PWM scaling
-    turn_speed: int = 160    # Pivot turn PWM
-    reverse_speed: int = 145 # Reverse avoidance PWM
+    base_speed: int = 225    # Maximum forward/differential PWM scaling (higher torque to overcome gearbox stiction)
+    turn_speed: int = 200    # Pivot turn PWM
+    reverse_speed: int = 180 # Reverse avoidance PWM
 
     # --- ESP32-CAM UDP Motor Target ---
     esp_ip: str = "192.168.4.1"

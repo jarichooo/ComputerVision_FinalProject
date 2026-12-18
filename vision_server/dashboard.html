@@ -254,8 +254,8 @@
       </div>
 
       <div class="slider-group">
-        <div class="slider-label"><span>Max Motor PWM</span><span id="v-spd">185</span></div>
-        <input id="s-spd" type="range" min="80" max="255" step="5" value="185" oninput="v('v-spd', this.value)" onchange="pushConfig()">
+        <div class="slider-label"><span>Max Motor PWM</span><span id="v-spd">225</span></div>
+        <input id="s-spd" type="range" min="80" max="255" step="5" value="225" oninput="v('v-spd', this.value)" onchange="pushConfig()">
       </div>
 
       <div class="toggle-row">
@@ -279,7 +279,7 @@
 <script>
 const v = (id, val) => { document.getElementById(id).textContent = val; };
 let initializedSliders = false;
-let currentBaseSpeed = 185;
+let currentBaseSpeed = 225;
 const keysDown = new Set();
 
 function barColor(ratio) {
