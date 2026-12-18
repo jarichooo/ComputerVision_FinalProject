@@ -28,9 +28,9 @@ Complete step-by-step guide to wire, flash, run, calibrate, and troubleshoot the
               http://localhost:8000
 ```
 
-- The **ESP32-CAM** stays lightweight — it only streams video and executes motor PWM instructions.
-- The **laptop server** handles all AI inference (`floor_seg_b0.onnx`) and renders the live HTML perception viewer.
-- **No laptop IP is hardcoded on the ESP32-CAM**, so any teammate can pull this repo and connect to the robot from their own laptop.
+- The **ESP32-CAM** boots straight into its own **Wi-Fi Hotspot** (`ESP32-CAM-Monitor` @ `192.168.4.1`) — **no router, no `secrets.h`, and no internet needed** during operation!
+- The **laptop server** connects directly to the ESP32-CAM hotspot, handles all AI inference (`floor_seg_b0.onnx`), and renders the offline HTML perception viewer at `http://localhost:8000`.
+- **No laptop IP is hardcoded on the ESP32-CAM**, so any teammate can pull this repo, join `ESP32-CAM-Monitor`, and run the server immediately.
 
 ---
 
@@ -81,29 +81,25 @@ Wire the 4 DC gear motors in **two parallel pairs** (skid-steer / differential d
    - **Upload Speed:** `115200` (or `460800` if using an ESP32-CAM-MB board)
    - **Port:** Select the COM port of your ESP32-CAM-MB / FTDI adapter.
 
-### 3.2 Wi-Fi Mode Selection (Before Uploading)
-Choose one of two connection modes:
-- **Mode A — Robot Hotspot (Easiest for demos & any teammate):**
-  - Leave `secrets.h` absent, **or** set `#define FORCE_AP_MODE true` on line 35 of `ESP32_CAM_Monitor.ino`.
-  - The robot creates its own Wi-Fi network:
-    - **SSID:** `ESP32-CAM-Monitor`
-    - **Password:** `12345678`
-    - **Robot IP:** `192.168.4.1`
-- **Mode B — Shared Router / Phone Hotspot (Keeps internet on laptop):**
-  - Copy `ESP32_CAM_Monitor/secrets.h.example` → `ESP32_CAM_Monitor/secrets.h` (gitignored).
-  - Put your Wi-Fi SSID & password inside `secrets.h`.
-  - If that Wi-Fi isn't available later (e.g., at school), the ESP32 automatically falls back to Hotspot Mode after 10 seconds!
+### 3.2 Direct Hotspot Settings (No Router or `secrets.h` Needed)
+The sketch boots **immediately** into Direct Wi-Fi Hotspot Mode (no router lookup delay):
+- **SSID:** `ESP32-CAM-Monitor`
+- **Password:** `12345678`
+- **Fixed Robot IP:** `192.168.4.1`
+
+*(You can edit `AP_SSID` / `AP_PASSWORD` on lines 38–39 of `ESP32_CAM_Monitor.ino` if you ever want to rename the hotspot.)*
 
 ### 3.3 Upload & Verify
 1. If using a bare FTDI adapter (not an ESP32-CAM-MB dock), jumper **`IO0` to `GND`**, press **RST**, click **Upload**, then remove the `IO0` jumper and press **RST**.
 2. Open **Serial Monitor** at **`115200` baud**. You should see:
    ```text
-   === ESP32-CAM Robot Node Ready ===
-   Mode   : AP Hotspot | IP: 192.168.4.1 (mDNS: esp32-robot.local)
-   Stream : http://192.168.4.1:81/stream (QVGA)
-   Status : http://192.168.4.1/status
-   UDP    : 192.168.4.1:4210 (IN1=12 IN2=13 IN3=14 IN4=15)
-   Camera : OK (err=0x0)
+   === ESP32-CAM Robot Hotspot Ready ===
+   Hotspot : SSID='ESP32-CAM-Monitor'  Pass='12345678'
+   IP      : 192.168.4.1 (mDNS: esp32-robot.local)
+   Stream  : http://192.168.4.1:81/stream (QVGA)
+   Status  : http://192.168.4.1/status
+   UDP     : 192.168.4.1:4210 (IN1=12 IN2=13 IN3=14 IN4=15)
+   Camera  : OK (err=0x0)
    ```
 
 ---
@@ -154,25 +150,24 @@ cd ComputerVision_FinalProject
 
 ---
 
-### Phase 2 — Connect Laptop to the Robot & Bench-Test Motors
+### Phase 2 — Connect Laptop Directly to the Robot Hotspot & Bench-Test Motors
 > **Safety:** Put the robot on a box/stand so all 4 wheels spin freely off the ground!
 
 1. Power on the ESP32-CAM and DRV8833 battery pack.
-2. Connect your laptop Wi-Fi to **`ESP32-CAM-Monitor`** (password: `12345678`) — *or join the same Wi-Fi/phone hotspot as the robot*.
-3. Start the backend server (zero flags needed — it auto-discovers the robot!):
+2. Connect your laptop Wi-Fi directly to **`ESP32-CAM-Monitor`** (password: `12345678`). *(Windows will say "No internet, secured" — that's completely normal and expected!)*
+3. Start the backend server (connects directly to `192.168.4.1` with zero flags):
    ```powershell
    cd ComputerVision_FinalProject
    .\vision_server\.venv\Scripts\python.exe vision_server\server.py
    ```
    *(If Windows Defender Firewall pops up, click **Allow access** on Private networks so UDP port 4210 and port 8000 work.)*
-4. Open **http://localhost:8000**.
-   - If the camera badge still says `Waiting`, click **`Find`** in the **Robot Connection** panel (or type the ESP32 IP printed in Serial Monitor, e.g., `192.168.4.1`, and click **`Connect`**).
+4. Open **http://localhost:8000** — it works 100% offline with zero internet required.
 5. Hold the on-screen **`FWD (W)`**, **`LEFT (A)`**, **`RIGHT (D)`**, and **`REV (S)`** buttons (or use your keyboard `W/A/S/D` + `Space` to stop) to verify all 4 wheels spin in the right direction.
 
 ---
 
 ### Phase 3 — Fix Motor Direction (If Any Side Spins Wrong)
-If any wheels spin the wrong way during Phase 2, open `ESP32_CAM_Monitor/ESP32_CAM_Monitor.ino` (lines 83–85), change the matching flag to `true`, and re-upload:
+If any wheels spin the wrong way during Phase 2, open `ESP32_CAM_Monitor/ESP32_CAM_Monitor.ino` (lines 79–81), change the matching flag to `true`, and re-upload:
 
 | Symptom during `FWD` / `LEFT` / `RIGHT` | Fix in `ESP32_CAM_Monitor.ino` |
 | :--- | :--- |
@@ -214,11 +209,8 @@ If any wheels spin the wrong way during Phase 2, open `ESP32_CAM_Monitor/ESP32_C
 ## 7. Quick Command Reference
 
 ```powershell
-# Standard live run (auto-discovers ESP32-CAM on Hotspot or shared Wi-Fi)
+# Standard live run (connects directly to ESP32-CAM-Monitor hotspot @ 192.168.4.1)
 python vision_server\server.py
-
-# Explicit IP run (if auto-discovery is blocked by campus/router isolation)
-python vision_server\server.py --source http://192.168.4.1:81/stream --esp-ip 192.168.4.1
 
 # Webcam dry-run test (no ESP32 required)
 python vision_server\server.py --source 0 --dry-run

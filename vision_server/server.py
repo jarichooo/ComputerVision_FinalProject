@@ -626,8 +626,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(description="Hosted Robot Perception Server (SegFormer-B0 ONNX)")
     p.add_argument(
         "--source",
-        default="auto",
-        help="'auto' (auto-discover ESP32-CAM), MJPEG URL, or webcam index (e.g. 0)",
+        default="http://192.168.4.1:81/stream",
+        help="ESP32-CAM Hotspot MJPEG URL (default: http://192.168.4.1:81/stream), 'auto', or webcam index (e.g. 0)",
     )
     p.add_argument(
         "--model",
@@ -636,8 +636,8 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     )
     p.add_argument(
         "--esp-ip",
-        default="auto",
-        help="'auto' (match stream host or auto-discover), or explicit ESP32-CAM IP (e.g. 192.168.4.1)",
+        default="192.168.4.1",
+        help="ESP32-CAM IP for UDP motor commands (default: 192.168.4.1 on ESP32-CAM-Monitor hotspot)",
     )
     p.add_argument("--esp-port", type=int, default=4210, help="ESP32-CAM UDP port")
     p.add_argument("--dry-run", action="store_true", help="Compute instructions without sending UDP packets")
@@ -700,10 +700,10 @@ def build_config_from_args(args: argparse.Namespace) -> VisionConfig:
 
 def main() -> None:
     args = parse_args()
-    # Run live UDP auto-discovery when launched with --source auto or --esp-ip auto
+    # Optional UDP discovery if user explicitly passes --source auto or --esp-ip auto
     if (args.source or "").strip().lower() == "auto" or (args.esp_ip or "").strip().lower() == "auto":
         if not args.no_stream and not (args.source or "").strip().isdigit():
-            print("[VisionServer] Searching for ESP32-CAM robot on Hotspot / Wi-Fi...")
+            print("[VisionServer] Searching for ESP32-CAM robot...")
             found = discover_esp32_robot(udp_port=args.esp_port, timeout_s=1.2)
             if found:
                 ip, stream_port, motor_port = found
@@ -713,14 +713,13 @@ def main() -> None:
                 if (args.esp_ip or "").strip().lower() == "auto":
                     args.esp_ip = ip
                     args.esp_port = motor_port
-            else:
-                print("[VisionServer] No discovery reply yet; defaulting to Hotspot IP 192.168.4.1 (you can also connect from the web UI).")
 
     cfg = build_config_from_args(args)
     app = create_app(cfg, start_auto=args.auto, enable_stream=not args.no_stream)
     lan_ip = get_local_lan_ip()
+    print(f"[VisionServer] ESP32-CAM Target                : {cfg.source} | UDP {cfg.esp_ip}:{cfg.esp_udp_port}")
     print(f"[VisionServer] Robot Perception Viewer (Local) : http://localhost:{cfg.port}")
-    print(f"[VisionServer] Robot Perception Viewer (LAN)   : http://{lan_ip}:{cfg.port}")
+    print(f"[VisionServer] Robot Perception Viewer (AP/LAN): http://{lan_ip}:{cfg.port}")
     uvicorn.run(app, host=cfg.host, port=cfg.port, log_level="warning")
 
 

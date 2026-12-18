@@ -209,13 +209,13 @@
     </div>
 
     <div class="card">
-      <h2>Robot Connection</h2>
+      <h2>Direct Hotspot Connection (No Internet Needed)</h2>
       <div class="conn-row">
-        <input id="inp-ip" type="text" placeholder="192.168.4.1 or esp32-robot.local">
+        <input id="inp-ip" type="text" value="192.168.4.1" placeholder="192.168.4.1 (ESP32-CAM-Monitor)">
         <button onclick="connectIp()">Connect</button>
         <button onclick="autoDiscover()">Find</button>
       </div>
-      <div id="conn-msg" class="hint" style="margin:0 0 12px;"></div>
+      <div id="conn-msg" class="hint" style="margin:0 0 12px;">Connect laptop Wi-Fi to <b>ESP32-CAM-Monitor</b> (pass: <code>12345678</code>) — default IP is <code>192.168.4.1</code>.</div>
 
       <h2>Drive Mode &amp; Manual Override</h2>
       <div class="mode-row">

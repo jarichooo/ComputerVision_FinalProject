@@ -1,25 +1,28 @@
 /*
- * ESP32-CAM Thin Robot Node (AI-Thinker + DRV8833)
+ * ESP32-CAM Thin Robot Node (AI-Thinker + DRV8833) — Direct Hotspot Mode
  * ----------------------------------------------------------------------------
- * Designed to offload all AI perception & HTML viewing to the laptop backend
- * server (vision_server/server.py running SegFormer-B0 floor_seg_b0.onnx).
+ * Boots straight into a dedicated Wi-Fi Hotspot (no router or internet needed):
+ *   SSID     : ESP32-CAM-Monitor
+ *   Password : 12345678
+ *   IP       : 192.168.4.1
+ *
+ * Connect any teammate's laptop directly to "ESP32-CAM-Monitor" and run:
+ *   python vision_server/server.py
  *
  * Responsibilities on ESP32-CAM (minimal CPU/RAM overhead):
  *   1. Stream low-latency QVGA (320x240) MJPEG on Port 81 (/stream)
  *   2. Receive real-time steering/motor commands on UDP Port 4210
  *      - Formats accepted:
+ *          "<ACTION>:<left_pwm>,<right_pwm>"   e.g. "TURN_LEFT:-160,160"
  *          "<left_pwm>,<right_pwm>"            e.g. "170,-170"
- *          "<ACTION>:<left_pwm>,<right_pwm>"   e.g. "TURN_LEFT:-155,155"
  *          "F" | "B" | "L" | "R" | "S" | "STOP"
  *   3. Drive DRV8833 via silent 20 kHz PWM on soldered pins:
  *          IN1 -> GPIO 12 (Left motor pair)
  *          IN2 -> GPIO 13 (Left motor pair)
  *          IN3 -> GPIO 14 (Right motor pair)
  *          IN4 -> GPIO 15 (Right motor pair)
- *   4. Enforce a 400 ms safety watchdog + direction-reversal deadtime to
- *      prevent brownouts and runaway motors.
- *   5. Keep Station + AP Hotspot fallback ("ESP32-CAM-Monitor" @ 192.168.4.1)
- *      and lightweight JSON endpoints on Port 80 (/status, /control, /motor).
+ *   4. Enforce a 400 ms safety watchdog + 45 ms direction-reversal deadtime
+ *      to prevent brownouts and runaway motors.
  */
 
 #include "Arduino.h"
@@ -30,20 +33,13 @@
 #include <WiFiUdp.h>
 
 // ============================================================================
-// 1. Network Settings (Station + Automatic Hotspot Fallback)
+// 1. Direct Hotspot Settings (Always IP 192.168.4.1 — Zero Router Needed)
 // ============================================================================
-#define FORCE_AP_MODE false  // Set true at demos to boot straight into Hotspot (192.168.4.1)
-
-#if __has_include("secrets.h")
-  #include "secrets.h"
-#else
-  const char *WIFI_SSID     = "YOUR_WIFI_NAME";
-  const char *WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
-#endif
-
 static const char *AP_SSID     = "ESP32-CAM-Monitor";
 static const char *AP_PASSWORD = "12345678";
-static const char *MDNS_HOST   = "esp32-robot";  // Reachable as http://esp32-robot.local on shared Wi-Fi
+static const char *MDNS_HOST   = "esp32-robot";
+static const uint8_t AP_CHANNEL = 6;     // Clean 2.4 GHz channel
+static const uint8_t AP_MAX_CONN = 4;    // Laptop server + optional viewer devices
 
 // ============================================================================
 // 2. AI-Thinker ESP32-CAM Camera Pinout
@@ -105,7 +101,6 @@ static bool           g_cameraOk        = false;
 static esp_err_t      g_cameraErr       = ESP_OK;
 static uint16_t       g_sensorPid       = 0;
 static bool           g_flashOn         = false;
-static bool           g_isApMode        = false;
 static const char    *g_sizeName        = "qvga";
 static int            g_quality         = 16;
 static int            g_hmirror         = 0;
@@ -262,15 +257,14 @@ static void pollMotorUdp() {
     if (n <= 0) continue;
     buf[n] = '\0';
 
-    // Trim trailing CR/LF/spaces
     while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == '\r' || buf[n - 1] == ' ')) {
       buf[--n] = '\0';
     }
     if (n == 0) continue;
 
-    // Auto-discovery probe from any teammate's laptop server
+    // Optional discovery probe response
     if (strcmp(buf, "DISCOVER_ESP32_ROBOT") == 0) {
-      String ipStr = g_isApMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
+      String ipStr = WiFi.softAPIP().toString();
       char reply[64];
       snprintf(reply, sizeof(reply), "ESP32_ROBOT:%s:81:%d", ipStr.c_str(), MOTOR_UDP_PORT);
       g_udp.beginPacket(g_udp.remoteIP(), g_udp.remotePort());
@@ -282,7 +276,6 @@ static void pollMotorUdp() {
     int l = 0, r = 0;
     char *colon = strchr(buf, ':');
     if (colon != NULL) {
-      // Format: "ACTION:left_pwm,right_pwm" (e.g. "TURN_LEFT:-155,155")
       *colon = '\0';
       if (sscanf(colon + 1, "%d,%d", &l, &r) == 2) {
         latestL = l;
@@ -293,7 +286,6 @@ static void pollMotorUdp() {
         g_udpPacketsRx++;
       }
     } else if (sscanf(buf, "%d,%d", &l, &r) == 2) {
-      // Format: "left_pwm,right_pwm"
       latestL = l;
       latestR = r;
       if (l == 0 && r == 0) strcpy(latestAction, "STOP");
@@ -345,7 +337,7 @@ static void addCorsHeaders(httpd_req_t *req) {
 
 static const char INFO_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ESP32-CAM Robot Node</title>
+<title>ESP32-CAM Robot Hotspot</title>
 <style>body{margin:0;padding:18px;font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0}
 .box{max-width:560px;margin:auto;background:#111827;border:1px solid #1f2937;border-radius:12px;padding:16px}
 img{width:100%;border-radius:8px;background:#020617;margin:10px 0}
@@ -354,8 +346,8 @@ button{padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1
 button.stop{background:#7f1d1d;border-color:#ef4444}
 pre{background:#020617;padding:10px;border-radius:8px;font-size:.78rem;overflow:auto;color:#93c5fd}</style></head>
 <body><div class="box">
-<h3>ESP32-CAM Robot Node (Thin Streamer + DRV8833)</h3>
-<p style="font-size:.85rem;color:#94a3b8">AI perception viewer runs on your backend server at <b>http://localhost:8000</b>.</p>
+<h3>ESP32-CAM Robot Node (Direct Hotspot: 192.168.4.1)</h3>
+<p style="font-size:.85rem;color:#94a3b8">Open the AI Perception Viewer on your laptop at <b>http://localhost:8000</b>.</p>
 <img id="s" alt="Raw Stream">
 <div class="row">
   <button onclick="m('F')">Fwd</button><button onclick="m('L')">Left</button>
@@ -381,7 +373,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
   addCorsHeaders(req);
   httpd_resp_set_type(req, "application/json");
 
-  String ipStr = g_isApMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
+  String ipStr = WiFi.softAPIP().toString();
   char json[512];
   snprintf(
       json, sizeof(json),
@@ -390,9 +382,10 @@ static esp_err_t status_handler(httpd_req_t *req) {
       "\"frames_sent\":%lu,"
       "\"framesize\":\"%s\","
       "\"quality\":%d,"
-      "\"wifi_mode\":\"%s\","
+      "\"wifi_mode\":\"AP\","
+      "\"ssid\":\"%s\","
       "\"ip\":\"%s\","
-      "\"rssi\":%d,"
+      "\"clients\":%u,"
       "\"free_heap\":%u,"
       "\"psram_free\":%u,"
       "\"action\":\"%s\","
@@ -407,9 +400,9 @@ static esp_err_t status_handler(httpd_req_t *req) {
       g_framesSent,
       g_sizeName,
       g_quality,
-      g_isApMode ? "AP" : "STA",
+      AP_SSID,
       ipStr.c_str(),
-      g_isApMode ? 0 : WiFi.RSSI(),
+      WiFi.softAPgetStationNum(),
       ESP.getFreeHeap(),
       psramFound() ? ESP.getFreePsram() : 0,
       g_lastAction,
@@ -567,7 +560,7 @@ static void startServers() {
 // ============================================================================
 void setup() {
   Serial.begin(115200);
-  delay(800);
+  delay(500);
 
   pinMode(FLASH_LED_GPIO, OUTPUT);
   pinMode(STATUS_LED_GPIO, OUTPUT);
@@ -618,40 +611,25 @@ void setup() {
   // 2. Initialize DRV8833 on GPIO 12, 13, 14, 15 (LEDC channels 2..5)
   initMotors();
 
-  // 3. Connect Wi-Fi (STA with Hotspot fallback) & disable Wi-Fi modem sleep
-  bool hasCreds = (!FORCE_AP_MODE && strlen(WIFI_SSID) > 0 && strcmp(WIFI_SSID, "YOUR_WIFI_NAME") != 0);
-  if (hasCreds) {
-    WiFi.mode(WIFI_STA);
-    WiFi.setSleep(false);
-    WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-    unsigned long t0 = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - t0 < 10000) {
-      delay(250);
-    }
-  }
-
-  if (!FORCE_AP_MODE && WiFi.status() == WL_CONNECTED) {
-    g_isApMode = false;
-  } else {
-    g_isApMode = true;
-    WiFi.mode(WIFI_AP);
-    WiFi.softAP(AP_SSID, AP_PASSWORD);
-  }
+  // 3. Start Direct Wi-Fi Hotspot immediately (no router / internet needed)
+  WiFi.mode(WIFI_AP);
+  WiFi.softAP(AP_SSID, AP_PASSWORD, AP_CHANNEL, 0, AP_MAX_CONN);
   WiFi.setSleep(false);  // Critical for low-jitter MJPEG + UDP latency
 
-  // 4. Start HTTP + MJPEG + UDP servers + mDNS (esp32-robot.local)
+  // 4. Start HTTP + MJPEG + UDP servers + mDNS
   startServers();
   if (MDNS.begin(MDNS_HOST)) {
     MDNS.addService("http", "tcp", 80);
   }
 
-  String ip = g_isApMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString();
-  Serial.println("\n=== ESP32-CAM Robot Node Ready ===");
-  Serial.printf("Mode   : %s | IP: %s (mDNS: %s.local)\n", g_isApMode ? "AP Hotspot" : "STA", ip.c_str(), MDNS_HOST);
-  Serial.printf("Stream : http://%s:81/stream (QVGA)\n", ip.c_str());
-  Serial.printf("Status : http://%s/status\n", ip.c_str());
-  Serial.printf("UDP    : %s:%d (IN1=12 IN2=13 IN3=14 IN4=15)\n", ip.c_str(), MOTOR_UDP_PORT);
-  Serial.printf("Camera : %s (err=0x%x)\n", g_cameraOk ? "OK" : "FAIL", (unsigned int)g_cameraErr);
+  String ip = WiFi.softAPIP().toString();
+  Serial.println("\n=== ESP32-CAM Robot Hotspot Ready ===");
+  Serial.printf("Hotspot : SSID='%s'  Pass='%s'\n", AP_SSID, AP_PASSWORD);
+  Serial.printf("IP      : %s (mDNS: %s.local)\n", ip.c_str(), MDNS_HOST);
+  Serial.printf("Stream  : http://%s:81/stream (QVGA)\n", ip.c_str());
+  Serial.printf("Status  : http://%s/status\n", ip.c_str());
+  Serial.printf("UDP     : %s:%d (IN1=12 IN2=13 IN3=14 IN4=15)\n", ip.c_str(), MOTOR_UDP_PORT);
+  Serial.printf("Camera  : %s (err=0x%x)\n", g_cameraOk ? "OK" : "FAIL", (unsigned int)g_cameraErr);
 }
 
 static void updateHeartbeatLed() {

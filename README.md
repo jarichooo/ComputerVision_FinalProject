@@ -1,10 +1,12 @@
-# Computer Vision Final Project — Floor-Segmentation Obstacle Avoidance Robot
+# Obstacle Avoidance AI Model
 
 Autonomous obstacle-avoidance robot powered by an **AI-Thinker ESP32-CAM** + **DRV8833** (4 motors wired in 2 pairs) and a laptop-hosted **SegFormer-B0 Floor Segmentation Server** using `floor_seg_b0.onnx` from [`thebaynal/esp32-floor-obstacle-avoidance`](https://github.com/thebaynal/esp32-floor-obstacle-avoidance).
 
-- **Thin ESP32-CAM Node (`ESP32_CAM_Monitor/ESP32_CAM_Monitor.ino`):** Streams low-latency QVGA (`320×240`) MJPEG with Wi-Fi modem sleep disabled, listens on **UDP port `4210`** for steering/motor instructions, and drives your soldered **DRV8833** (`IN1=GPIO12`, `IN2=GPIO13`, `IN3=GPIO14`, `IN4=GPIO15`) with a **400 ms safety watchdog** and direction-reversal deadtime.
-- **Heavy Perception Backend (`vision_server/`):** Runs **`floor_seg_b0.onnx`** (SegFormer-B0 indoor floor segmentation, `384×288`) via ONNX Runtime (auto CUDA GPU → CPU), computes open-floor clearance (`Left / Center / Right / Front Bumper`), and sends real-time instructions (`FORWARD`, `VEER_LEFT`, `VEER_RIGHT`, `TURN_LEFT`, `TURN_RIGHT`, `REVERSE_LEFT`, `REVERSE_RIGHT`, `STOP`) to the ESP32-CAM.
-- **Live HTML Perception Viewer (`http://localhost:8000`):** Shows exactly how the robot perceives its camera feed (**Green = Safe Floor / Red = Obstacle**, SegFormer probability mask, steering arrow, 4-zone clearance meters, live **WebSocket `/ws`** telemetry, tuning sliders, and `WASD` / `Space` manual override).
+> **100% Offline Operation (No Router or Internet Required):** The ESP32-CAM creates its own Wi-Fi hotspot (`ESP32-CAM-Monitor`, IP `192.168.4.1`). Any teammate simply connects their laptop straight to the robot's hotspot and runs `python server.py`.
+
+- **Thin ESP32-CAM Node (`ESP32_CAM_Monitor/ESP32_CAM_Monitor.ino`):** Boots directly into Wi-Fi Hotspot mode (`192.168.4.1`, Wi-Fi sleep disabled), streams low-latency QVGA (`320×240`) MJPEG on port `81`, listens on **UDP port `4210`** for steering/motor instructions, and drives your soldered **DRV8833** (`IN1=GPIO12`, `IN2=GPIO13`, `IN3=GPIO14`, `IN4=GPIO15`) with a **400 ms safety watchdog** and 45 ms direction-reversal deadtime.
+- **Heavy Perception Backend (`vision_server/`):** Runs **`floor_seg_b0.onnx`** (SegFormer-B0 indoor floor segmentation, `384×288`) locally via ONNX Runtime (auto CUDA GPU → CPU), computes open-floor clearance (`Left / Center / Right / Front Bumper`), and sends real-time instructions (`FORWARD`, `VEER_LEFT`, `VEER_RIGHT`, `TURN_LEFT`, `TURN_RIGHT`, `REVERSE_LEFT`, `REVERSE_RIGHT`, `STOP`) to `192.168.4.1:4210`.
+- **Live HTML Perception Viewer (`http://localhost:8000`):** Self-contained offline web dashboard showing how the robot perceives its camera feed (**Green = Safe Floor / Red = Obstacle**, SegFormer probability mask, steering arrow, 4-zone clearance meters, live **WebSocket `/ws`** telemetry, tuning sliders, and `WASD` / `Space` manual override).
 
 ---
 
@@ -19,13 +21,15 @@ Autonomous obstacle-avoidance robot powered by an **AI-Thinker ESP32-CAM** + **D
 | `IN3` | **GPIO 14** | Right motors (Channel B) |
 | `IN4` | **GPIO 15** | Right motors (Channel B) |
 
-*(If a wheel pair spins backwards or left/right are swapped, flip `INVERT_LEFT_MOTOR`, `INVERT_RIGHT_MOTOR`, or `SWAP_LEFT_RIGHT` at the top of `ESP32_CAM_Monitor.ino`.)*
+*(If a wheel pair spins backwards or left/right are swapped, flip `INVERT_LEFT_MOTOR`, `INVERT_RIGHT_MOTOR`, or `SWAP_LEFT_RIGHT` in `ESP32_CAM_Monitor.ino`.)*
 
 ---
 
-## Setup & Run (Works on Any Teammate's Laptop)
+## Setup & Run (Works Offline on Any Teammate's Laptop)
 
-### 1. Clone & Install
+> See [SETUP_MANUAL.md](SETUP_MANUAL.md) for the full wiring, flashing, calibration, and troubleshooting guide.
+
+### 1. Clone & Install *(only needs internet once)*
 ```powershell
 git clone https://github.com/jarichooo/ComputerVision_FinalProject.git
 cd ComputerVision_FinalProject\vision_server
@@ -35,19 +39,19 @@ pip install -r requirements.txt
 ```
 *(On an NVIDIA GPU laptop for CUDA acceleration: `pip uninstall -y onnxruntime; pip install onnxruntime-gpu`)*
 
-> `vision_server/weights/floor_seg_b0.onnx` (15.2 MB, from `thebaynal/esp32-floor-obstacle-avoidance`) is already included in this repo so it works immediately — even offline on the ESP32-CAM hotspot.
+> `vision_server/weights/floor_seg_b0.onnx` (15.2 MB) is already included in this repo, so no internet is needed when running the robot.
 
-### 2. Connect to the Robot (Zero Hardcoded Laptop IPs!)
-You can connect from **any** laptop in either mode:
-- **Option A — Robot Hotspot (Easiest for demos):** Join Wi-Fi **`ESP32-CAM-Monitor`** (password `12345678`).
-- **Option B — Shared Wi-Fi / Phone Hotspot:** Put your Wi-Fi credentials in `ESP32_CAM_Monitor/secrets.h` (copied from `secrets.h.example`) and connect your laptop to the same Wi-Fi. The ESP32 advertises mDNS (`esp32-robot.local`) and responds to automatic UDP discovery.
+### 2. Connect Laptop Directly to the ESP32-CAM Hotspot
+Power on the robot and connect your laptop's Wi-Fi to:
+- **SSID:** `ESP32-CAM-Monitor`
+- **Password:** `12345678`
+- **Robot IP:** `192.168.4.1` *(always fixed — no router or `secrets.h` needed)*
 
 ### 3. Start the Backend Server
 ```powershell
 python server.py
 ```
-The server **auto-discovers** the ESP32-CAM on Hotspot or shared Wi-Fi and prints both your **Local** (`http://localhost:8000`) and **LAN** (`http://<your-ip>:8000`) URLs.
-Open **http://localhost:8000** to view the robot's live perception (**Green = Safe Floor / Red = Obstacle**), switch robot IP or click **Find** anytime, and press **AUTO** *(or **Space** for instant E-Stop / **W/A/S/D** for manual drive)*.
+Open **http://localhost:8000** to view the robot's live perception (**Green = Safe Floor / Red = Obstacle**) and click **AUTO** *(or press **Space** for instant E-Stop / **W/A/S/D** for manual drive)*.
 
 ### Quick Webcam Dry-Run (No ESP32 Required)
 ```powershell
@@ -62,12 +66,13 @@ python server.py --source 0 --dry-run
 
 | Endpoint | Protocol | Purpose |
 | :--- | :---: | :--- |
-| `/` | `GET` | Live HTML Robot Perception Viewer |
+| `/` | `GET` | Live HTML Robot Perception Viewer (100% offline) |
 | `/video_feed` | `GET` | Annotated MJPEG perception stream (Floor overlay + Probability mask) |
 | `/ws` | `WS` | Real-time WebSocket backend telemetry (~10 Hz) |
 | `/status` | `GET` | JSON status snapshot |
 | `/predict` | `POST` | Upload an image (`file`) → floor clearance & steering JSON |
 | `/mode` | `POST` | Switch drive mode (`stop` / `auto` / `manual`) |
 | `/manual` | `POST` | Manual drive (`{"left_pwm": 160, "right_pwm": 160}`) |
+| `/connect` | `POST` | Switch robot IP or camera source at runtime |
 | `/config` | `POST` | Live-tune floor/danger/reverse thresholds, max PWM, optional YOLO |
 | `/reset` | `POST` | Reset temporal EMA smoothing |
