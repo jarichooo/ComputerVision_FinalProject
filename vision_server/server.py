@@ -405,7 +405,8 @@ class RobotVisionRuntime:
                 self.motor.send(auto_l, auto_r, action=auto_act)
         return m
 
-    def set_manual_pwm(self, left_pwm: int, right_pwm: int) -> None:
+    def set_manual_pwm(self, left_pwm: int, right_pwm: int) -> bool:
+        """Apply manual PWM ONLY while explicitly in 'manual' mode (never hijacks 'auto')."""
         l = max(-255, min(255, int(left_pwm)))
         r = max(-255, min(255, int(right_pwm)))
         if l == 0 and r == 0:
@@ -419,11 +420,13 @@ class RobotVisionRuntime:
         else:
             action = "TURN_RIGHT"
         with self._lock:
-            self.mode = "manual"
+            if self.mode != "manual":
+                return False
             self._manual_pwm = (l, r)
             self._manual_action = action
             self._manual_ts = time.perf_counter()
         self.motor.send(l, r, action=action)
+        return True
 
     def reset_smoothing(self) -> None:
         with self._model_lock:
@@ -551,7 +554,10 @@ def create_app(cfg: VisionConfig, start_auto: bool = False, enable_stream: bool 
     def index():
         if not dashboard_path.exists():
             return HTMLResponse("<h2>dashboard.html not found</h2>", status_code=404)
-        return HTMLResponse(dashboard_path.read_text(encoding="utf-8"))
+        return HTMLResponse(
+            dashboard_path.read_text(encoding="utf-8"),
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
 
     @app.get("/status")
     def status():
@@ -602,8 +608,8 @@ def create_app(cfg: VisionConfig, start_auto: bool = False, enable_stream: bool 
     @app.post("/manual")
     def set_manual(req: ManualDriveRequest):
         assert runtime is not None
-        runtime.set_manual_pwm(req.left_pwm, req.right_pwm)
-        return {"ok": True, "left_pwm": req.left_pwm, "right_pwm": req.right_pwm}
+        applied = runtime.set_manual_pwm(req.left_pwm, req.right_pwm)
+        return {"ok": applied, "mode": runtime.mode, "left_pwm": req.left_pwm, "right_pwm": req.right_pwm}
 
     @app.post("/reset")
     def reset_filter():

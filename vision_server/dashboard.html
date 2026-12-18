@@ -223,15 +223,15 @@
         <button id="btn-manual" onclick="setMode('manual')">MANUAL</button>
       </div>
 
-      <div class="dpad">
+      <div class="dpad" id="dpad">
         <div></div>
-        <button onmousedown="startHold('w')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('w')" ontouchend="stopHold()">FWD (W)</button>
+        <button onmousedown="startHold('w')" ontouchstart="startHold('w')" ontouchend="stopHold()">FWD (W)</button>
         <div></div>
-        <button onmousedown="startHold('a')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('a')" ontouchend="stopHold()">LEFT (A)</button>
+        <button onmousedown="startHold('a')" ontouchstart="startHold('a')" ontouchend="stopHold()">LEFT (A)</button>
         <button class="active-stop" onclick="setMode('stop')">STOP</button>
-        <button onmousedown="startHold('d')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('d')" ontouchend="stopHold()">RIGHT (D)</button>
+        <button onmousedown="startHold('d')" ontouchstart="startHold('d')" ontouchend="stopHold()">RIGHT (D)</button>
         <div></div>
-        <button onmousedown="startHold('s')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('s')" ontouchend="stopHold()">REV (S)</button>
+        <button onmousedown="startHold('s')" ontouchstart="startHold('s')" ontouchend="stopHold()">REV (S)</button>
         <div></div>
       </div>
 
@@ -284,6 +284,7 @@
 const v = (id, val) => { document.getElementById(id).textContent = val; };
 let initializedSliders = false;
 let currentBaseSpeed = 225;
+let currentMode = 'stop';
 const keysDown = new Set();
 
 function barColor(ratio) {
@@ -301,6 +302,8 @@ function setZone(valId, barId, ratio) {
 }
 
 async function setMode(mode) {
+  keysDown.clear();
+  currentMode = mode;
   await fetch('/mode', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -374,33 +377,41 @@ async function sendManual(left_pwm, right_pwm) {
   });
 }
 
-function startHold(k) { keysDown.add(k); }
+function startHold(k) {
+  if (currentMode !== 'manual') return;
+  keysDown.add(k);
+}
 function stopHold() {
   if (keysDown.size === 0) return;
   keysDown.clear();
-  sendManual(0, 0);
+  if (currentMode === 'manual') sendManual(0, 0);
 }
 
+window.addEventListener('mouseup', stopHold);
+window.addEventListener('blur', () => { keysDown.clear(); });
+
 window.addEventListener('keydown', (e) => {
+  if (e.target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) return;
   if (e.code === 'Space') {
     e.preventDefault();
     keysDown.clear();
     setMode('stop');
     return;
   }
+  if (currentMode !== 'manual') return;
   const k = e.key.toLowerCase();
   if (['w', 'a', 's', 'd'].includes(k)) keysDown.add(k);
 });
 
 window.addEventListener('keyup', (e) => {
   const k = e.key.toLowerCase();
-  if (keysDown.delete(k) && keysDown.size === 0) {
+  if (keysDown.delete(k) && keysDown.size === 0 && currentMode === 'manual') {
     sendManual(0, 0);
   }
 });
 
 setInterval(() => {
-  if (keysDown.size === 0) return;
+  if (currentMode !== 'manual' || keysDown.size === 0) return;
   let l = 0, r = 0;
   if (keysDown.has('w')) { l += currentBaseSpeed; r += currentBaseSpeed; }
   if (keysDown.has('s')) { l -= currentBaseSpeed; r -= currentBaseSpeed; }
@@ -435,9 +446,12 @@ function applyStatus(d) {
   setZone('z-r', 'bar-r', clr.right);
   setZone('z-d', 'bar-d', clr.danger);
 
+  currentMode = d.mode || 'stop';
   document.getElementById('btn-stop').className = d.mode === 'stop' ? 'active-stop' : '';
   document.getElementById('btn-auto').className = d.mode === 'auto' ? 'active-auto' : '';
   document.getElementById('btn-manual').className = d.mode === 'manual' ? 'active-manual' : '';
+  const dpad = document.getElementById('dpad');
+  if (dpad) dpad.style.opacity = d.mode === 'manual' ? '1' : '0.45';
 
   if (!initializedSliders && d.config) {
     document.getElementById('s-fth').value = d.config.floor_prob_threshold;

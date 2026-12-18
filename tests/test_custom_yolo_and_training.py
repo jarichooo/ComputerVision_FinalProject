@@ -268,6 +268,19 @@ class TestServerCliAndApiIntegration(unittest.TestCase):
                     self.assertTrue(r_disc.json()["ok"])
                     self.assertEqual(r_disc.json()["esp_ip"], "192.168.4.1")
 
+                # Verify /manual NEVER hijacks AUTO mode
+                client.post("/mode", json={"mode": "auto"})
+                r_man_blocked = client.post("/manual", json={"left_pwm": 0, "right_pwm": 0})
+                self.assertEqual(r_man_blocked.status_code, 200)
+                self.assertFalse(r_man_blocked.json()["ok"])
+                self.assertEqual(client.get("/status").json()["mode"], "auto")
+
+                # Switching explicitly to MANUAL allows /manual commands
+                client.post("/mode", json={"mode": "manual"})
+                r_man_ok = client.post("/manual", json={"left_pwm": 200, "right_pwm": 200})
+                self.assertTrue(r_man_ok.json()["ok"])
+                self.assertEqual(client.get("/status").json()["mode"], "manual")
+
     def test_enabling_yolo_at_runtime_with_missing_weights_returns_400_safely(self) -> None:
         from fastapi.testclient import TestClient
 
