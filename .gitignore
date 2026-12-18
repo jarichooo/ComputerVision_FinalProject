@@ -42,9 +42,14 @@ ENV/
 *.ckpt
 *.bin
 checkpoints/
-models/
+/models/
 weights/
 datasets/
+
+# Keep the shared 15 MB SegFormer-B0 floor segmentation ONNX model tracked
+# so teammates can clone and run the server offline immediately.
+!vision_server/weights/
+!vision_server/weights/floor_seg_b0.onnx
 
 # Captured frames / recordings / logs
 captures/

@@ -1,0 +1,498 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Robot Perception Viewer — SegFormer-B0 Floor Avoidance</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111827;
+    --border: #1f2937;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --ok: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 18px;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+  h1 { margin: 0; font-size: 1.25rem; font-weight: 700; }
+  .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+  .badge {
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--panel);
+    border: 1px solid var(--border);
+  }
+  .badge.ok { border-color: var(--ok); color: var(--ok); }
+  .badge.warn { border-color: var(--warn); color: var(--warn); }
+  .badge.danger { border-color: var(--danger); color: var(--danger); }
+
+  .grid { display: grid; grid-template-columns: 2.1fr 1fr; gap: 16px; }
+  @media (max-width: 940px) { .grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 0.86rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+
+  .cmd-banner {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    background: #020617;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+  }
+  .cmd-action { font-size: 1.2rem; font-weight: 800; letter-spacing: 0.04em; color: var(--ok); }
+  .cmd-action.turn { color: var(--warn); }
+  .cmd-action.stop { color: var(--danger); }
+  .cmd-meta { font-size: 0.85rem; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+  #hud {
+    width: 100%;
+    border-radius: 8px;
+    background: #020617;
+    display: block;
+    min-height: 280px;
+    object-fit: contain;
+  }
+
+  .zones { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  @media (max-width: 600px) { .zones { grid-template-columns: repeat(2, 1fr); } }
+  .zone-box {
+    background: #020617;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    text-align: center;
+  }
+  .zone-box .lbl { font-size: 0.70rem; color: var(--muted); letter-spacing: 0.04em; }
+  .zone-box .val { font-size: 1.15rem; font-weight: 700; margin-top: 2px; }
+  .bar-bg { height: 6px; background: #1e293b; border-radius: 4px; margin-top: 6px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 0%; background: var(--ok); transition: width 0.12s; }
+
+  .mode-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin: 10px 0 12px; }
+  button {
+    padding: 10px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #1e293b;
+    color: var(--text);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.12s;
+  }
+  button:hover { background: #334155; }
+  button.active-stop { background: #7f1d1d; border-color: var(--danger); }
+  button.active-auto { background: #14532d; border-color: var(--ok); }
+  button.active-manual { background: #0c4a6e; border-color: var(--accent); }
+  button.full { width: 100%; margin-top: 6px; }
+
+  .slider-group { margin: 10px 0; }
+  .slider-label { display: flex; justify-content: space-between; font-size: 0.83rem; margin-bottom: 3px; }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; margin: 10px 0; font-size: 0.86rem; }
+  .telemetry {
+    background: #020617;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.76rem;
+    color: #93c5fd;
+    white-space: pre-wrap;
+    max-height: 175px;
+    overflow-y: auto;
+  }
+  .hint { font-size: 0.77rem; color: var(--muted); margin-top: 10px; line-height: 1.4; }
+  .conn-row { display: flex; gap: 6px; margin-bottom: 10px; }
+  .conn-row input[type="text"] {
+    flex: 1;
+    padding: 8px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: #020617;
+    color: var(--text);
+    font-size: 0.84rem;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Robot Perception Viewer — SegFormer-B0 Floor Avoidance</h1>
+    <div class="badges">
+      <span id="b-conn" class="badge warn">Waiting for Camera...</span>
+      <span id="b-ws" class="badge warn">WS: Connecting</span>
+      <span id="b-dev" class="badge">Device: —</span>
+      <span id="b-seg" class="badge">Model: —</span>
+      <span id="b-yolo" class="badge">YOLO: Off</span>
+      <span id="b-fps" class="badge">FPS: —</span>
+      <span id="b-lat" class="badge">Infer: —</span>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Live Robot Perception (Green = Safe Floor, Red = Obstacle)</h2>
+      <div class="cmd-banner">
+        <div>
+          <div style="font-size:0.72rem;color:var(--muted);">COMMAND SENT TO ESP32-CAM (UDP)</div>
+          <div id="cmd-act" class="cmd-action stop">STOP</div>
+        </div>
+        <div id="cmd-meta" class="cmd-meta">L: +0 | R: +0 | Steer: +0.00</div>
+      </div>
+
+      <img id="hud" src="/video_feed" alt="Live Robot Perception Stream">
+
+      <div class="zones">
+        <div class="zone-box">
+          <div class="lbl">LEFT OPEN FLOOR</div>
+          <div id="z-l" class="val">0%</div>
+          <div class="bar-bg"><div id="bar-l" class="bar-fill"></div></div>
+        </div>
+        <div class="zone-box">
+          <div class="lbl">CENTER OPEN FLOOR</div>
+          <div id="z-c" class="val">0%</div>
+          <div class="bar-bg"><div id="bar-c" class="bar-fill"></div></div>
+        </div>
+        <div class="zone-box">
+          <div class="lbl">RIGHT OPEN FLOOR</div>
+          <div id="z-r" class="val">0%</div>
+          <div class="bar-bg"><div id="bar-r" class="bar-fill"></div></div>
+        </div>
+        <div class="zone-box">
+          <div class="lbl">BUMPER CLEARANCE</div>
+          <div id="z-d" class="val">0%</div>
+          <div class="bar-bg"><div id="bar-d" class="bar-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="hint">
+        Keyboard shortcuts: <b>Space</b> = Instant E-Stop &nbsp;|&nbsp; Hold <b>W / A / S / D</b> = Manual Override (Forward / Turn Left / Reverse / Turn Right)
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Robot Connection</h2>
+      <div class="conn-row">
+        <input id="inp-ip" type="text" placeholder="192.168.4.1 or esp32-robot.local">
+        <button onclick="connectIp()">Connect</button>
+        <button onclick="autoDiscover()">Find</button>
+      </div>
+      <div id="conn-msg" class="hint" style="margin:0 0 12px;"></div>
+
+      <h2>Drive Mode &amp; Manual Override</h2>
+      <div class="mode-row">
+        <button id="btn-stop" onclick="setMode('stop')">STOP</button>
+        <button id="btn-auto" onclick="setMode('auto')">AUTO</button>
+        <button id="btn-manual" onclick="setMode('manual')">MANUAL</button>
+      </div>
+
+      <div class="dpad">
+        <div></div>
+        <button onmousedown="startHold('w')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('w')" ontouchend="stopHold()">FWD (W)</button>
+        <div></div>
+        <button onmousedown="startHold('a')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('a')" ontouchend="stopHold()">LEFT (A)</button>
+        <button class="active-stop" onclick="setMode('stop')">STOP</button>
+        <button onmousedown="startHold('d')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('d')" ontouchend="stopHold()">RIGHT (D)</button>
+        <div></div>
+        <button onmousedown="startHold('s')" onmouseup="stopHold()" onmouseleave="stopHold()" ontouchstart="startHold('s')" ontouchend="stopHold()">REV (S)</button>
+        <div></div>
+      </div>
+
+      <h2 style="margin-top:12px;">Segmentation &amp; Motor Tuning</h2>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>Floor Prob Threshold</span><span id="v-fth">0.55</span></div>
+        <input id="s-fth" type="range" min="0.25" max="0.85" step="0.02" value="0.55" oninput="v('v-fth', parseFloat(this.value).toFixed(2))" onchange="pushConfig()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>Bumper Turn Threshold</span><span id="v-dth">0.35</span></div>
+        <input id="s-dth" type="range" min="0.15" max="0.70" step="0.02" value="0.35" oninput="v('v-dth', parseFloat(this.value).toFixed(2))" onchange="pushConfig()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>Reverse Threshold</span><span id="v-rth">0.15</span></div>
+        <input id="s-rth" type="range" min="0.04" max="0.45" step="0.02" value="0.15" oninput="v('v-rth', parseFloat(this.value).toFixed(2))" onchange="pushConfig()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>Max Motor PWM</span><span id="v-spd">185</span></div>
+        <input id="s-spd" type="range" min="80" max="255" step="5" value="185" oninput="v('v-spd', this.value)" onchange="pushConfig()">
+      </div>
+
+      <div class="toggle-row">
+        <span>Optional YOLOv8n Overlay</span>
+        <input id="chk-yolo" type="checkbox" onchange="pushConfig()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>YOLO Confidence</span><span id="v-yconf">0.40</span></div>
+        <input id="s-yconf" type="range" min="0.10" max="0.90" step="0.05" value="0.40" oninput="v('v-yconf', parseFloat(this.value).toFixed(2))" onchange="pushConfig()">
+      </div>
+
+      <button class="full" onclick="resetSmoothing()">Reset Temporal Smoothing</button>
+
+      <h2 style="margin-top:14px;">Live Backend Telemetry (WebSocket)</h2>
+      <div id="tele" class="telemetry">Connecting...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+const v = (id, val) => { document.getElementById(id).textContent = val; };
+let initializedSliders = false;
+let currentBaseSpeed = 185;
+const keysDown = new Set();
+
+function barColor(ratio) {
+  if (ratio < 0.35) return '#ef4444';
+  if (ratio < 0.60) return '#f59e0b';
+  return '#22c55e';
+}
+
+function setZone(valId, barId, ratio) {
+  const pct = Math.round(Math.max(0, Math.min(1, ratio)) * 100);
+  document.getElementById(valId).textContent = pct + '%';
+  const bar = document.getElementById(barId);
+  bar.style.width = pct + '%';
+  bar.style.background = barColor(ratio);
+}
+
+async function setMode(mode) {
+  await fetch('/mode', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode })
+  });
+  pollStatus();
+}
+
+async function resetSmoothing() {
+  await fetch('/reset', { method: 'POST' });
+}
+
+async function connectIp() {
+  const val = document.getElementById('inp-ip').value.trim();
+  if (!val) return;
+  const payload = (val === '0' || val.startsWith('http://') || val.startsWith('https://'))
+    ? { source: val }
+    : { esp_ip: val };
+  const res = await fetch('/connect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  document.getElementById('conn-msg').textContent = data.ok
+    ? `Switched to ${data.source} (UDP ${data.esp_ip}:${data.esp_udp_port})`
+    : (data.detail || 'Connect failed');
+}
+
+async function autoDiscover() {
+  document.getElementById('conn-msg').textContent = 'Scanning Hotspot / LAN for ESP32-CAM...';
+  const res = await fetch('/discover', { method: 'POST' });
+  const data = await res.json();
+  if (data.ok) {
+    document.getElementById('inp-ip').value = data.esp_ip;
+    document.getElementById('conn-msg').textContent = `Found robot at ${data.esp_ip}!`;
+  } else {
+    document.getElementById('conn-msg').textContent = data.detail || 'No ESP32-CAM found.';
+  }
+}
+
+async function pushConfig() {
+  const payload = {
+    floor_prob_threshold: parseFloat(document.getElementById('s-fth').value),
+    danger_stop_threshold: parseFloat(document.getElementById('s-dth').value),
+    reverse_threshold: parseFloat(document.getElementById('s-rth').value),
+    base_speed: parseInt(document.getElementById('s-spd').value, 10),
+    enable_yolo: document.getElementById('chk-yolo').checked,
+    yolo_conf: parseFloat(document.getElementById('s-yconf').value)
+  };
+  currentBaseSpeed = payload.base_speed;
+  const res = await fetch('/config', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: 'Failed to update config' }));
+    alert(err.detail || 'Failed to update config');
+    initializedSliders = false;
+    pollStatus();
+  }
+}
+
+async function sendManual(left_pwm, right_pwm) {
+  await fetch('/manual', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ left_pwm, right_pwm })
+  });
+}
+
+function startHold(k) { keysDown.add(k); }
+function stopHold() { keysDown.clear(); sendManual(0, 0); }
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'Space') {
+    e.preventDefault();
+    keysDown.clear();
+    setMode('stop');
+    return;
+  }
+  const k = e.key.toLowerCase();
+  if (['w', 'a', 's', 'd'].includes(k)) keysDown.add(k);
+});
+
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  if (keysDown.delete(k) && keysDown.size === 0) {
+    sendManual(0, 0);
+  }
+});
+
+setInterval(() => {
+  if (keysDown.size === 0) return;
+  let l = 0, r = 0;
+  if (keysDown.has('w')) { l += currentBaseSpeed; r += currentBaseSpeed; }
+  if (keysDown.has('s')) { l -= currentBaseSpeed; r -= currentBaseSpeed; }
+  if (keysDown.has('a')) { l -= currentBaseSpeed; r += currentBaseSpeed; }
+  if (keysDown.has('d')) { l += currentBaseSpeed; r -= currentBaseSpeed; }
+  sendManual(Math.max(-255, Math.min(255, l)), Math.max(-255, Math.min(255, r)));
+}, 120);
+
+function applyStatus(d) {
+  const connEl = document.getElementById('b-conn');
+  connEl.textContent = d.connected ? `Camera Connected (${d.source})` : `Waiting (${d.source})`;
+  connEl.className = 'badge ' + (d.connected ? 'ok' : 'warn');
+
+  document.getElementById('b-dev').textContent = `Device: ${d.device}`;
+  document.getElementById('b-seg').textContent = `Model: ${d.seg_model || 'floor_seg_b0.onnx'}`;
+  const yoloEnabled = d.config ? d.config.enable_yolo : false;
+  document.getElementById('b-yolo').textContent = yoloEnabled ? `YOLO: ${d.yolo_model}` : 'YOLO: Off';
+  document.getElementById('b-fps').textContent = `FPS: ${d.fps}`;
+  document.getElementById('b-lat').textContent = `Infer: ${d.infer_ms ?? d.latency_ms} ms`;
+
+  const dec = d.decision || {};
+  const actEl = document.getElementById('cmd-act');
+  const act = dec.action || 'STOP';
+  actEl.textContent = act;
+  actEl.className = 'cmd-action ' + (act === 'FORWARD' ? '' : (act.startsWith('VEER') || act.startsWith('TURN') ? 'turn' : 'stop'));
+  document.getElementById('cmd-meta').textContent =
+    `L: ${dec.left_pwm >= 0 ? '+' : ''}${dec.left_pwm ?? 0} | R: ${dec.right_pwm >= 0 ? '+' : ''}${dec.right_pwm ?? 0} | Steer: ${(dec.steer ?? 0).toFixed(2)}`;
+
+  const clr = dec.clearance || { left: 0, center: 0, right: 0, danger: 0 };
+  setZone('z-l', 'bar-l', clr.left);
+  setZone('z-c', 'bar-c', clr.center);
+  setZone('z-r', 'bar-r', clr.right);
+  setZone('z-d', 'bar-d', clr.danger);
+
+  document.getElementById('btn-stop').className = d.mode === 'stop' ? 'active-stop' : '';
+  document.getElementById('btn-auto').className = d.mode === 'auto' ? 'active-auto' : '';
+  document.getElementById('btn-manual').className = d.mode === 'manual' ? 'active-manual' : '';
+
+  if (!initializedSliders && d.config) {
+    document.getElementById('s-fth').value = d.config.floor_prob_threshold;
+    v('v-fth', d.config.floor_prob_threshold.toFixed(2));
+    document.getElementById('s-dth').value = d.config.danger_stop_threshold;
+    v('v-dth', d.config.danger_stop_threshold.toFixed(2));
+    document.getElementById('s-rth').value = d.config.reverse_threshold;
+    v('v-rth', d.config.reverse_threshold.toFixed(2));
+    document.getElementById('s-spd').value = d.config.base_speed;
+    v('v-spd', d.config.base_speed);
+    document.getElementById('chk-yolo').checked = !!d.config.enable_yolo;
+    if (typeof d.config.yolo_conf === 'number') {
+      document.getElementById('s-yconf').value = d.config.yolo_conf;
+      v('v-yconf', d.config.yolo_conf.toFixed(2));
+    }
+    currentBaseSpeed = d.config.base_speed;
+    initializedSliders = true;
+  }
+
+  document.getElementById('tele').textContent = JSON.stringify({
+    mode: d.mode,
+    seg_model: d.seg_model,
+    yolo_model: yoloEnabled ? d.yolo_model : null,
+    yolo_classes: yoloEnabled ? d.yolo_classes : [],
+    dry_run: d.dry_run,
+    esp_target: d.esp_target,
+    decision: d.decision,
+    detections: d.detections
+  }, null, 2);
+}
+
+async function pollStatus() {
+  try {
+    const r = await fetch('/status');
+    const d = await r.json();
+    applyStatus(d);
+  } catch (e) {}
+}
+
+let wsActive = false;
+function connectTelemetryWs() {
+  const wsBadge = document.getElementById('b-ws');
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${window.location.host}/ws`);
+  ws.onopen = () => {
+    wsActive = true;
+    wsBadge.textContent = 'WS: Live';
+    wsBadge.className = 'badge ok';
+  };
+  ws.onmessage = (evt) => {
+    try { applyStatus(JSON.parse(evt.data)); } catch (e) {}
+  };
+  ws.onclose = () => {
+    wsActive = false;
+    wsBadge.textContent = 'WS: Reconnecting';
+    wsBadge.className = 'badge warn';
+    setTimeout(connectTelemetryWs, 2000);
+  };
+  ws.onerror = () => { ws.close(); };
+}
+
+connectTelemetryWs();
+setInterval(() => { if (!wsActive) pollStatus(); }, 800);
+pollStatus();
+</script>
+</body>
+</html>

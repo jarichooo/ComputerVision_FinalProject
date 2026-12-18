@@ -1,0 +1,17 @@
+# Floor Segmentation ONNX Runtime (Primary Model: floor_seg_b0.onnx)
+#   On an NVIDIA CUDA GPU laptop, replace `onnxruntime` with `onnxruntime-gpu`:
+#     pip uninstall -y onnxruntime && pip install onnxruntime-gpu
+onnxruntime>=1.19.0
+
+# Core Vision Server & Live WebSocket Dashboard
+opencv-python>=4.10.0
+numpy>=1.26.0
+pillow>=10.4.0
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+python-multipart>=0.0.12
+pydantic>=2.9.0
+
+# Optional: YOLOv8n bounding-box overlay (install PyTorch first if using CUDA GPU)
+#   NVIDIA GPU laptop: pip install torch torchvision --index-url https://download.pytorch.org/whl/cu126
+ultralytics>=8.3.0
