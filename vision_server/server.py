@@ -69,6 +69,7 @@ class ConfigUpdateRequest(BaseModel):
     reverse_threshold: Optional[float] = None
     center_caution_threshold: Optional[float] = None
     base_speed: Optional[int] = None
+    turn_hold_sec: Optional[float] = None
     enable_yolo: Optional[bool] = None
     yolo_every_n_frames: Optional[int] = None
     yolo_conf: Optional[float] = None
@@ -121,6 +122,9 @@ class RobotVisionRuntime:
         self._model_lock = threading.Lock()
         self._running = False
         self._thread: Optional[threading.Thread] = None
+        self._motor_thread: Optional[threading.Thread] = None
+        self._auto_cmd: tuple[int, int, str] = (0, 0, "STOP")
+        self._last_vision_ts: float = 0.0
 
         self._latest_hud_jpeg: Optional[bytes] = None
         self._latest_detections: List[Detection] = []
@@ -150,9 +154,14 @@ class RobotVisionRuntime:
         self.reader.start()
         self._thread = threading.Thread(target=self._loop, name="vision-pipeline", daemon=True)
         self._thread.start()
+        self._motor_thread = threading.Thread(target=self._motor_loop, name="motor-udp-sender", daemon=True)
+        self._motor_thread.start()
 
     def stop(self) -> None:
         self._running = False
+        if self._motor_thread is not None:
+            self._motor_thread.join(timeout=2.0)
+            self._motor_thread = None
         if self._thread is not None:
             self._thread.join(timeout=3.0)
             self._thread = None
@@ -164,6 +173,43 @@ class RobotVisionRuntime:
                 cv2.destroyAllWindows()
             except cv2.error:
                 pass
+
+    def _motor_loop(self) -> None:
+        """Steady-rate UDP sender (~10 Hz).
+
+        Decouples motor command cadence from vision FPS:
+          - On slow CPU laptops (2-3 FPS): keeps feeding the ESP32 every 100 ms so the
+            400 ms safety watchdog never stutters mid-maneuver.
+          - On fast GPU laptops (40-60 FPS): caps UDP output at 10 Hz so the ESP32 is
+            never flooded with rapid command changes.
+        """
+        period = 1.0 / max(2.0, float(self.cfg.udp_send_hz))
+        while self._running:
+            now = time.perf_counter()
+            connected = self.reader.connected if self.reader else False
+            with self._lock:
+                mode = self.mode
+                manual_pwm = self._manual_pwm
+                manual_action = self._manual_action
+                manual_age = now - self._manual_ts
+                auto_l, auto_r, auto_act = self._auto_cmd
+                vision_age = now - self._last_vision_ts
+
+            if mode == "stop":
+                self.motor.stop()
+            elif mode == "manual":
+                if manual_age < 0.6 and (manual_pwm[0] != 0 or manual_pwm[1] != 0):
+                    self.motor.send(manual_pwm[0], manual_pwm[1], action=manual_action)
+                else:
+                    self.motor.stop()
+            else:
+                # AUTO mode: auto-stop safely if stream disconnects or vision stalls > 2.5s
+                if connected and self._last_vision_ts > 0.0 and vision_age < 2.5:
+                    self.motor.send(auto_l, auto_r, action=auto_act)
+                else:
+                    self.motor.stop()
+
+            time.sleep(period)
 
     def _ensure_yolo_loaded(self) -> Optional[YoloDetector]:
         if not self.cfg.enable_yolo:
@@ -261,6 +307,8 @@ class RobotVisionRuntime:
                 decision = self.controller.decide(prob_map, cached_detections)
 
             with self._lock:
+                self._auto_cmd = (decision.left_pwm, decision.right_pwm, decision.action)
+                self._last_vision_ts = time.perf_counter()
                 mode = self.mode
                 manual_pwm = self._manual_pwm
                 manual_action = self._manual_action
@@ -298,8 +346,6 @@ class RobotVisionRuntime:
                 )
             else:
                 out_decision = decision
-
-            self.motor.send(out_decision.left_pwm, out_decision.right_pwm, action=out_decision.action)
 
             t1 = time.perf_counter()
             latency_ms = (t1 - t0) * 1000.0
@@ -346,6 +392,7 @@ class RobotVisionRuntime:
             self.mode = m
             if m != "manual":
                 self._manual_pwm = (0, 0)
+        self.controller.reset()
         if m == "stop":
             self.motor.stop()
         return m
@@ -368,6 +415,7 @@ class RobotVisionRuntime:
             self._manual_pwm = (l, r)
             self._manual_action = action
             self._manual_ts = time.perf_counter()
+        self.motor.send(l, r, action=action)
 
     def reset_smoothing(self) -> None:
         with self._model_lock:
@@ -451,6 +499,7 @@ class RobotVisionRuntime:
                     "reverse_threshold": self.cfg.reverse_threshold,
                     "center_caution_threshold": self.cfg.center_caution_threshold,
                     "base_speed": self.cfg.base_speed,
+                    "turn_hold_sec": self.cfg.turn_hold_sec,
                     "enable_yolo": self.cfg.enable_yolo,
                     "yolo_every_n_frames": self.cfg.yolo_every_n_frames,
                     "yolo_conf": self.cfg.yolo_conf,
@@ -583,6 +632,10 @@ def create_app(cfg: VisionConfig, start_auto: bool = False, enable_stream: bool 
             runtime.cfg.center_caution_threshold = float(np.clip(req.center_caution_threshold, 0.20, 0.90))
         if req.base_speed is not None:
             runtime.cfg.base_speed = int(np.clip(req.base_speed, 70, 255))
+        if req.turn_hold_sec is not None:
+            hold = float(np.clip(req.turn_hold_sec, 0.10, 1.50))
+            runtime.cfg.turn_hold_sec = hold
+            runtime.cfg.reverse_hold_sec = round(min(1.60, hold + 0.10), 2)
         if req.enable_yolo is not None:
             try:
                 runtime.set_yolo_enabled(req.enable_yolo)

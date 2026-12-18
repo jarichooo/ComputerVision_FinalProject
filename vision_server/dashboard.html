@@ -169,16 +169,15 @@
 
   <div class="grid">
     <div class="card">
-      <h2>Live Robot Perception (Green = Safe Floor, Red = Obstacle)</h2>
-      <div class="cmd-banner">
+      <img id="hud" src="/video_feed" alt="Live Robot Perception Stream">
+
+      <div class="cmd-banner" style="margin-top:12px;margin-bottom:0;">
         <div>
-          <div style="font-size:0.72rem;color:var(--muted);">COMMAND SENT TO ESP32-CAM (UDP)</div>
+          <div style="font-size:0.72rem;color:var(--muted);">COMMAND SENT TO ESP32-CAM (UDP 10 Hz)</div>
           <div id="cmd-act" class="cmd-action stop">STOP</div>
         </div>
         <div id="cmd-meta" class="cmd-meta">L: +0 | R: +0 | Steer: +0.00</div>
       </div>
-
-      <img id="hud" src="/video_feed" alt="Live Robot Perception Stream">
 
       <div class="zones">
         <div class="zone-box">
@@ -256,6 +255,11 @@
       <div class="slider-group">
         <div class="slider-label"><span>Max Motor PWM</span><span id="v-spd">225</span></div>
         <input id="s-spd" type="range" min="80" max="255" step="5" value="225" oninput="v('v-spd', this.value)" onchange="pushConfig()">
+      </div>
+
+      <div class="slider-group">
+        <div class="slider-label"><span>Maneuver Hold (ms)</span><span id="v-hold">450</span></div>
+        <input id="s-hold" type="range" min="150" max="1000" step="50" value="450" oninput="v('v-hold', this.value)" onchange="pushConfig()">
       </div>
 
       <div class="toggle-row">
@@ -344,6 +348,7 @@ async function pushConfig() {
     danger_stop_threshold: parseFloat(document.getElementById('s-dth').value),
     reverse_threshold: parseFloat(document.getElementById('s-rth').value),
     base_speed: parseInt(document.getElementById('s-spd').value, 10),
+    turn_hold_sec: parseInt(document.getElementById('s-hold').value, 10) / 1000.0,
     enable_yolo: document.getElementById('chk-yolo').checked,
     yolo_conf: parseFloat(document.getElementById('s-yconf').value)
   };
@@ -439,6 +444,11 @@ function applyStatus(d) {
     v('v-rth', d.config.reverse_threshold.toFixed(2));
     document.getElementById('s-spd').value = d.config.base_speed;
     v('v-spd', d.config.base_speed);
+    if (typeof d.config.turn_hold_sec === 'number') {
+      const holdMs = Math.round(d.config.turn_hold_sec * 1000);
+      document.getElementById('s-hold').value = holdMs;
+      v('v-hold', holdMs);
+    }
     document.getElementById('chk-yolo').checked = !!d.config.enable_yolo;
     if (typeof d.config.yolo_conf === 'number') {
       document.getElementById('s-yconf').value = d.config.yolo_conf;

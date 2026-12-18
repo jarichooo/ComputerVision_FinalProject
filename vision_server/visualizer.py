@@ -122,25 +122,6 @@ def render_hud(
             cv2.LINE_AA,
         )
 
-    # Panel Headers
-    cv2.rectangle(left_panel, (0, 0), (w, 22), (15, 23, 42), -1)
-    left_title = "Robot View (Green=Floor, Red=Obstacle)"
-    if cfg.enable_yolo:
-        left_title += " + YOLO"
-    cv2.putText(left_panel, left_title[:44], (8, 15), cv2.FONT_HERSHEY_SIMPLEX, 0.42, (226, 232, 240), 1, cv2.LINE_AA)
-
-    cv2.rectangle(right_panel, (0, 0), (w, 22), (15, 23, 42), -1)
-    cv2.putText(
-        right_panel,
-        f"SegFormer-B0 Mask | Bumper: {int(round(decision.free_danger * 100))}%",
-        (8, 15),
-        cv2.FONT_HERSHEY_SIMPLEX,
-        0.42,
-        (226, 232, 240),
-        1,
-        cv2.LINE_AA,
-    )
-
     combined = np.hstack([left_panel, right_panel])
 
     # Status Footer

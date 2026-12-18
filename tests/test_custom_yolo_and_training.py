@@ -56,38 +56,43 @@ class TestFloorSegmentationModelAndAvoidance(unittest.TestCase):
         self.assertGreater(infer_ms, 0.0)
 
     def test_floor_avoidance_all_maneuvers(self) -> None:
-        cfg = VisionConfig(base_speed=180, turn_speed=160, reverse_speed=140)
+        cfg = VisionConfig(base_speed=225, turn_speed=215, reverse_speed=200, min_motor_pwm=165)
         ctrl = FloorAvoidanceController(cfg)
 
-        # 1. All clear floor -> FORWARD
+        # 1. All clear floor -> FORWARD with strong torque >= min_motor_pwm
         clear = np.full((240, 320), 0.90, dtype=np.float32)
-        dec_fwd = ctrl.decide(clear)
+        dec_fwd = ctrl.decide(clear, now=0.0)
         self.assertEqual(dec_fwd.action, "FORWARD")
-        self.assertGreater(dec_fwd.left_pwm, 0)
-        self.assertGreater(dec_fwd.right_pwm, 0)
+        self.assertGreaterEqual(dec_fwd.left_pwm, cfg.min_motor_pwm)
+        self.assertEqual(dec_fwd.left_pwm, dec_fwd.right_pwm)
 
-        # 2. Obstacle on left half of ROI -> VEER_RIGHT
+        # 2. Obstacle on left half of ROI (after forward hold expires) -> VEER_RIGHT
         left_blocked = np.full((240, 320), 0.90, dtype=np.float32)
         left_blocked[120:200, :110] = 0.05
-        dec_vr = ctrl.decide(left_blocked)
+        dec_vr = ctrl.decide(left_blocked, now=1.0)
         self.assertEqual(dec_vr.action, "VEER_RIGHT")
         self.assertGreater(dec_vr.left_pwm, dec_vr.right_pwm)
+        self.assertGreaterEqual(dec_vr.left_pwm, cfg.min_motor_pwm)
 
-        # 3. Obstacle right at bumper (~25% clearance, between reverse 0.15 and danger 0.35) + open left -> TURN_LEFT
+        # 3. Emergency bumper obstacle interrupts VEER immediately (no waiting for hold timer!) -> TURN_LEFT
         bumper_blocked = np.full((240, 320), 0.90, dtype=np.float32)
-        bumper_blocked[120:, 213:] = 0.05   # right zone blocked, left zone open
-        bumper_blocked[197:, 120:240] = 0.05  # bumper strip (x=80..240) has 40/160 = 25% open -> pivot
-        dec_tl = ctrl.decide(bumper_blocked)
+        bumper_blocked[120:, 213:] = 0.05     # right zone blocked, left zone open
+        bumper_blocked[197:, 120:240] = 0.05  # bumper strip (x=80..240) has 25% open -> pivot
+        dec_tl = ctrl.decide(bumper_blocked, now=1.05)
         self.assertEqual(dec_tl.action, "TURN_LEFT")
-        self.assertLess(dec_tl.left_pwm, 0)
-        self.assertGreater(dec_tl.right_pwm, 0)
+        self.assertLessEqual(dec_tl.left_pwm, -cfg.min_motor_pwm)
+        self.assertGreaterEqual(dec_tl.right_pwm, cfg.min_motor_pwm)
 
-        # 4. Completely blocked / boxed in -> REVERSE
+        # 3b. Noisy clear frame 100ms later MUST hold TURN_LEFT so the robot finishes turning cleanly
+        dec_held = ctrl.decide(clear, now=1.15)
+        self.assertEqual(dec_held.action, "TURN_LEFT")
+
+        # 4. Completely blocked / boxed in -> emergency REVERSE interrupts TURN immediately
         boxed_in = np.full((240, 320), 0.02, dtype=np.float32)
-        dec_rev = ctrl.decide(boxed_in)
+        dec_rev = ctrl.decide(boxed_in, now=1.20)
         self.assertTrue(dec_rev.action.startswith("REVERSE_"))
-        self.assertLess(dec_rev.left_pwm, 0)
-        self.assertLess(dec_rev.right_pwm, 0)
+        self.assertLessEqual(dec_rev.left_pwm, -cfg.min_motor_pwm)
+        self.assertLessEqual(dec_rev.right_pwm, -cfg.min_motor_pwm)
 
     def test_udp_motor_client_payload_format(self) -> None:
         client = UdpMotorClient("127.0.0.1", 4210, dry_run=False)
