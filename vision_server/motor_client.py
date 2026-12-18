@@ -90,6 +90,9 @@ class UdpMotorClient:
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.last_sent: tuple[int, int] = (0, 0)
         self.last_action: str = "STOP"
+        self.last_payload: str = ""
+        self.packets_sent: int = 0
+        self.last_error: Optional[str] = None
 
     def set_target(self, esp_ip: str, port: Optional[int] = None) -> None:
         self.esp_ip = esp_ip.strip()
@@ -103,19 +106,22 @@ class UdpMotorClient:
         self.last_sent = (l_clamped, r_clamped)
         self.last_action = clean_action or ("STOP" if (l_clamped == 0 and r_clamped == 0) else "DRIVE")
 
+        if clean_action:
+            text = f"{clean_action}:{l_clamped},{r_clamped}"
+        else:
+            text = f"{l_clamped},{r_clamped}"
+        self.last_payload = text
+
         if self.dry_run:
             return
 
-        if clean_action:
-            payload = f"{clean_action}:{l_clamped},{r_clamped}\n".encode("ascii", errors="ignore")
-        else:
-            payload = f"{l_clamped},{r_clamped}\n".encode("ascii")
-
+        payload = (text + "\n").encode("ascii", errors="ignore")
         try:
             self._sock.sendto(payload, (self.esp_ip, self.port))
-        except OSError:
-            # Never crash the vision loop on transient Wi-Fi drops
-            pass
+            self.packets_sent += 1
+            self.last_error = None
+        except OSError as exc:
+            self.last_error = str(exc)
 
     def stop(self) -> None:
         self.send(0, 0, action="STOP")

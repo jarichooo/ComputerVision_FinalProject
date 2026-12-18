@@ -44,11 +44,11 @@ class VisionConfig:
     reverse_speed: int = 200  # Reverse avoidance PWM
     min_motor_pwm: int = 165  # Minimum non-zero PWM so TT gear motors never stall/hum in place
 
-    # --- Maneuver Hold / Debounce (prevents rapid command flipping in AUTO mode) ---
-    forward_hold_sec: float = 0.25   # Hold FORWARD/VEER briefly unless an obstacle appears
-    turn_hold_sec: float = 0.45      # Commit to TURN_LEFT/TURN_RIGHT so robot actually rotates
-    reverse_hold_sec: float = 0.55   # Commit to REVERSE so robot backs clear of obstacle
-    udp_send_hz: float = 10.0        # Steady 10 Hz UDP output rate (never floods or starves ESP32)
+    # --- Light Maneuver Debounce (snappy response without rapid chatter) ---
+    forward_hold_sec: float = 0.0    # Instant reaction when moving forward
+    turn_hold_sec: float = 0.15      # Brief 150ms commit on pivot turns
+    reverse_hold_sec: float = 0.20   # Brief 200ms commit on reverse
+    udp_send_hz: float = 10.0        # Steady 10 Hz UDP output rate (keeps 400ms ESP32 watchdog fed)
 
     # --- ESP32-CAM UDP Motor Target ---
     esp_ip: str = "192.168.4.1"

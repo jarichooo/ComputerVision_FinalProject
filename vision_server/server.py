@@ -203,8 +203,8 @@ class RobotVisionRuntime:
                 else:
                     self.motor.stop()
             else:
-                # AUTO mode: auto-stop safely if stream disconnects or vision stalls > 2.5s
-                if connected and self._last_vision_ts > 0.0 and vision_age < 2.5:
+                # AUTO mode: send latest command whenever vision produced one recently (< 5.0s)
+                if self._last_vision_ts > 0.0 and vision_age < 5.0:
                     self.motor.send(auto_l, auto_r, action=auto_act)
                 else:
                     self.motor.stop()
@@ -346,6 +346,7 @@ class RobotVisionRuntime:
                 )
             else:
                 out_decision = decision
+                self.motor.send(out_decision.left_pwm, out_decision.right_pwm, action=out_decision.action)
 
             t1 = time.perf_counter()
             latency_ms = (t1 - t0) * 1000.0
@@ -393,8 +394,15 @@ class RobotVisionRuntime:
             if m != "manual":
                 self._manual_pwm = (0, 0)
         self.controller.reset()
+        print(f"[VisionServer] Drive mode -> {m.upper()}")
         if m == "stop":
             self.motor.stop()
+        elif m == "auto":
+            with self._lock:
+                auto_l, auto_r, auto_act = self._auto_cmd
+                has_vision = self._last_vision_ts > 0.0
+            if has_vision:
+                self.motor.send(auto_l, auto_r, action=auto_act)
         return m
 
     def set_manual_pwm(self, left_pwm: int, right_pwm: int) -> None:
@@ -488,6 +496,9 @@ class RobotVisionRuntime:
                 "yolo_classes": yolo_classes,
                 "dry_run": self.cfg.dry_run,
                 "esp_target": f"{self.cfg.esp_ip}:{self.cfg.esp_udp_port}",
+                "udp_sent_count": self.motor.packets_sent,
+                "last_udp_payload": self.motor.last_payload,
+                "last_udp_error": self.motor.last_error,
                 "fps": round(self._fps, 1),
                 "latency_ms": round(self._latency_ms, 1),
                 "infer_ms": round(self._infer_ms, 1),

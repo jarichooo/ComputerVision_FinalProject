@@ -258,8 +258,8 @@
       </div>
 
       <div class="slider-group">
-        <div class="slider-label"><span>Maneuver Hold (ms)</span><span id="v-hold">450</span></div>
-        <input id="s-hold" type="range" min="150" max="1000" step="50" value="450" oninput="v('v-hold', this.value)" onchange="pushConfig()">
+        <div class="slider-label"><span>Maneuver Hold (ms)</span><span id="v-hold">150</span></div>
+        <input id="s-hold" type="range" min="0" max="800" step="50" value="150" oninput="v('v-hold', this.value)" onchange="pushConfig()">
       </div>
 
       <div class="toggle-row">
@@ -375,7 +375,11 @@ async function sendManual(left_pwm, right_pwm) {
 }
 
 function startHold(k) { keysDown.add(k); }
-function stopHold() { keysDown.clear(); sendManual(0, 0); }
+function stopHold() {
+  if (keysDown.size === 0) return;
+  keysDown.clear();
+  sendManual(0, 0);
+}
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'Space') {
@@ -460,10 +464,9 @@ function applyStatus(d) {
 
   document.getElementById('tele').textContent = JSON.stringify({
     mode: d.mode,
-    seg_model: d.seg_model,
-    yolo_model: yoloEnabled ? d.yolo_model : null,
-    yolo_classes: yoloEnabled ? d.yolo_classes : [],
-    dry_run: d.dry_run,
+    udp_sent_count: d.udp_sent_count,
+    last_udp_payload: d.last_udp_payload,
+    last_udp_error: d.last_udp_error,
     esp_target: d.esp_target,
     decision: d.decision,
     detections: d.detections
