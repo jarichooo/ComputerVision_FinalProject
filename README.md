@@ -1,6 +1,6 @@
-# Obstacle Avoidance AI Model
+# vision-drive — Obstacle Avoidance AI Model
 
-Autonomous obstacle-avoidance robot powered by an **AI-Thinker ESP32-CAM** + **DRV8833** (4 motors wired in 2 pairs) and a laptop-hosted **SegFormer-B0 Floor Segmentation Server** using `floor_seg_b0.onnx` from [`thebaynal/esp32-floor-obstacle-avoidance`](https://github.com/thebaynal/esp32-floor-obstacle-avoidance).
+**vision-drive** is an autonomous obstacle-avoidance robot powered by an **AI-Thinker ESP32-CAM** + **DRV8833** (4 motors wired in 2 pairs) and a laptop-hosted **SegFormer-B0 Floor Segmentation Server** using `floor_seg_b0.onnx` from [`thebaynal/esp32-floor-obstacle-avoidance`](https://github.com/thebaynal/esp32-floor-obstacle-avoidance).
 
 > **100% Offline Operation (No Router or Internet Required):** The ESP32-CAM creates its own Wi-Fi hotspot (`ESP32-CAM-Monitor`, IP `192.168.4.1`). Any teammate simply connects their laptop straight to the robot's hotspot and runs `python server.py`.
 

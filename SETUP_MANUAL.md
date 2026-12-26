@@ -1,6 +1,6 @@
-# Robot Setup & Operations Manual
+# vision-drive — Setup & Operations Manual
 
-Complete step-by-step guide to wire, flash, run, calibrate, and troubleshoot the **ESP32-CAM + DRV8833 Floor-Segmentation Obstacle Avoidance Robot**.
+Complete step-by-step guide to wire, flash, run, calibrate, and troubleshoot **vision-drive** (ESP32-CAM + DRV8833 Floor-Segmentation Obstacle Avoidance Robot).
 
 ---
 

@@ -1,5 +1,5 @@
 /*
- * ESP32-CAM Thin Robot Node (AI-Thinker + DRV8833) — Direct Hotspot Mode
+ * vision-drive — ESP32-CAM Thin Robot Node (AI-Thinker + DRV8833) — Direct Hotspot Mode
  * ----------------------------------------------------------------------------
  * Boots straight into a dedicated Wi-Fi Hotspot (no router or internet needed):
  *   SSID     : ESP32-CAM-Monitor
@@ -337,7 +337,7 @@ static void addCorsHeaders(httpd_req_t *req) {
 
 static const char INFO_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ESP32-CAM Robot Hotspot</title>
+<title>vision-drive — ESP32-CAM Robot Hotspot</title>
 <style>body{margin:0;padding:18px;font-family:system-ui,sans-serif;background:#0b1120;color:#e2e8f0}
 .box{max-width:560px;margin:auto;background:#111827;border:1px solid #1f2937;border-radius:12px;padding:16px}
 img{width:100%;border-radius:8px;background:#020617;margin:10px 0}
@@ -346,7 +346,7 @@ button{padding:8px 12px;border-radius:8px;border:1px solid #334155;background:#1
 button.stop{background:#7f1d1d;border-color:#ef4444}
 pre{background:#020617;padding:10px;border-radius:8px;font-size:.78rem;overflow:auto;color:#93c5fd}</style></head>
 <body><div class="box">
-<h3>ESP32-CAM Robot Node (Direct Hotspot: 192.168.4.1)</h3>
+<h3>vision-drive — ESP32-CAM Robot Node (Direct Hotspot: 192.168.4.1)</h3>
 <p style="font-size:.85rem;color:#94a3b8">Open the AI Perception Viewer on your laptop at <b>http://localhost:8000</b>.</p>
 <img id="s" alt="Raw Stream">
 <div class="row">

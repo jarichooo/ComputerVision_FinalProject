@@ -537,7 +537,7 @@ def create_app(cfg: VisionConfig, start_auto: bool = False, enable_stream: bool 
             runtime.stop()
 
     app = FastAPI(
-        title="Robot Perception Server (SegFormer-B0 Floor Segmentation)",
+        title="vision-drive — Robot Perception Server (SegFormer-B0 Floor Segmentation)",
         version="2.0.0",
         lifespan=lifespan,
     )
